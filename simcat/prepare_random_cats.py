@@ -5,8 +5,8 @@ import gc
 from numpy import sqrt, pi, cbrt, array
 from numpy.random import uniform
 from astropy.table import Table
-from simhetdex.misc.prepare_lognormal_cats import produce_r_to_z_spline
-from simhetdex.misc.universe import get_cosmology, get_luminosity_assigner
+from simcat.prepare_lognormal_cats import produce_r_to_z_spline
+from simcat.universe import get_cosmology, get_luminosity_assigner
 
 def generate_redshifts(zmin, zmax, cosmo, size):
 

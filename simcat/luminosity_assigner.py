@@ -56,8 +56,8 @@ class LuminosityAssigner():
         self.cosmo = cosmo 
         self.Lmax = Lmax
         self.nzs = len(self.zs)
-        self.zbins = linspace(0.01, 4.0, 30)
-        self.zbin_cens = 0.5*(self.zbins[0:-1] + self.zbins[1:])
+        self.zbins = linspace(0.001, 4.0, 1000)
+        self.zbin_cens = 0.5*(self.zbins[:-1] + self.zbins[1:])
         self.fourpi = 4.0*pi
 
         # Seed the random number generator
@@ -86,13 +86,14 @@ class LuminosityAssigner():
         for z in self.zbin_cens:
             lf = self.return_lf_at_z(z)
             Lmin = self.return_lmin_at_z(z)
-            lbins = linspace(Lmin, self.Lmax, 120)
+            lbins = linspace(Lmin, Lmin*500.0, 1000)
 
             ls = lf(lbins)
             clf = cumsum(ls)
             clf = array(clf)/max(clf)
+
             #import matplotlib.pyplot as plt
-            #plt.loglog(clf, self.lbins, 'k.')
+            #plt.loglog(lbins, clf, 'k-')
             #plt.show()
             self.iclfs.append(interp1d(clf, lbins, fill_value="extrapolate"))
 
@@ -156,7 +157,12 @@ class LuminosityAssigner():
         """
         n_per_mpc = self.n_function(zs) 
 
-        print(n_per_mpc)
+        #for z in linspace(0.0, 2.0, 100):
+        #    print(z, self.n_function(z))
+
+        #import sys
+        #sys.exit(1)
+
 
         # Apply selection function if passed
         if det_frac_v_z:
@@ -199,12 +205,19 @@ class LuminosityAssigner():
 
         d = self.cosmo.luminosity_distance(z).to('cm').value 
         Lmin = self.flim*self.fourpi*d*d
-        print(z, Lmin)
 
         return Lmin
 
+    def return_n_x_arrays(self, zmin, zmax, bins=1000):
+        """ Return an array of number density versus x """
+  
+        zrange = linspace(zmin, zmax, bins)
+        xrange_ = self.cosmo.comoving_distance(zrange).value  
 
+        ns = [self.return_n_at_z(x) for x in zrange]
 
+        print(ns[0])
+        return xrange_, ns
 
     def random_ls(self, zs):
         """
@@ -229,8 +242,11 @@ class LuminosityAssigner():
         indices = digitize(zs, bins=self.zbins)
 
         # now assign galaxies in each z slice a luminosity
-        for index in range(1, len(self.zbins)):
+        print(len(range(1, len(self.zbins))), len(self.iclfs))
+
+        for index in range(1, len(self.zbins) - 1):
             mask = (indices == index)
+
             # grab luminosities from inverse CLFs
             L[mask] = self.iclfs[index-1](randn[mask])
 
@@ -266,6 +282,7 @@ class LuminosityAssigner():
 
         return L
 
+
     def return_set_with_correct_ndensity(self, zs, nsim, det_frac_v_z=None, 
                                          norm_dens=False):
         """
@@ -276,9 +293,10 @@ class LuminosityAssigner():
         Parameters
         ----------
         zs : float array
-            the redshifts of the catalogue objects
+            the redshifts of the catalogue objects - must be
+            the true 
 
-        nsim : float
+        nsim : float or array
             number density of simulation from
             which object is drawn. Must be for the
             same H0 as the LF.
@@ -288,7 +306,8 @@ class LuminosityAssigner():
            as a function of z. If passed, the selection function
            is included when setting the number density, saving
            the user from having to do a full simhetdex run (though no
-           flux dependence on det frac though).
+           flux dependence on det frac though). Has to wrt the true 
+           redshift
 
         norm_dens : bool (Optional)
            if True do not return set with correct absolute number
@@ -314,83 +333,17 @@ class LuminosityAssigner():
         ratios = ntargets/nsim # fraction to keep
 
         if any(ratios > 1.01):
-            print(ntargets)
-            print(ratios)
-            print(nsim)
+
+            print(self.n_with_completeness(0.05))
+            print(self.n_function(0.05))
+            print(self.return_n_at_z(0.05))
+
+            print("Maximum required density: {:f}".format(max(ntargets)))
+            print("Maximum density in sim: {:f}".format(max(nsim)))
+            print(max(ratios))
             raise Exception("Density of objects in input simulation not high enough!") 
 
         # randomly remove objects to hit target density
         return rand.uniform(low=0.0, high=1.0, size=len(zs)) < ratios
-
-
-"""
-
-This is all stuff to test the code
-works (TODO: move to pytest)
-
-"""
-if __name__ == "__main__":
-
-    import matplotlib.pyplot as plt
-    from numpy import histogram
-    from simhetdex.misc.universe import get_luminosity_assigner
-
-    # plot luminosity functions as a test
-    phi_stars = [1.38e-3, 6.76e-4]
-    Lstars = [2.1e42,  5.75e42] 
-    alphas = [-1.65, -1.65]
-    zs = [2.1, 3.1]
-    Lmin = 1e42
-    Lmax = 1e44
-
-    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, Lmin, Lmax)
-
-    log_lbins = linspace(log10(Lmin), log10(Lmax), 60)
-    log_bin_cens = 0.5*(power(10, log_lbins[1:]) + power(10, log_lbins[:-1]))
-    lbsize = power(10, log_lbins[1:]) - power(10, log_lbins[:-1])
-
-    for z in linspace(1.75, 3.5, 5):
-        lf = lassigner.return_lf_at_z(z)
-        plt.loglog(log_bin_cens, lf(log_bin_cens), '-', label="z={:3.2f}".format(z))
-
-  
-    plt.xlabel("Luminosity erg/s")
-    plt.ylabel("N (arbitrary scale)")
-
-    plt.legend(loc='lower left')
-    plt.ylim(1e-9, 1e-2)
-
-    lassigner =  get_luminosity_assigner()
-    randz = rand.uniform(low=1.5, high=3.5, size=100000)
-    
-    nsim = lassigner.return_n_at_z(3.1)
-#    ls = [lassigner.random_l_rejection_sampling(z) for z in randz] 
-    ls = lassigner.random_ls(randz)
-    sel = lassigner.return_set_with_correct_ndensity(randz, nsim)
-    ls = array(ls)[sel]
-
-    hist = histogram(log10(ls), bins=log_lbins)[0]
-    lfmod = lassigner.return_lf_at_z(3.1, normed=True)
-    lfmod_unnorm = lassigner.return_lf_at_z(3.1, normed=False)
-    dl_l = lbsize/Lstars[0]
-
-    plt.figure(2)
-    plt.loglog(log_bin_cens, lfmod(log_bin_cens), 'r-')
-    lf = 1.0*hist/(dl_l)
-
-    lbins = linspace(lassigner.Lmin, lassigner.Lmax, 120) 
-    n_per_mpc = trapz(lfmod_unnorm(lbins), x=lbins/lassigner.Lstars_func(3.1))
-    print("Gals per Mpc (h={:f}) in L range {:e} to {:e} : {:f} for Ciardullo+ z=3.113".format(lassigner.lf_h, lassigner.Lmin, 
-                                                                                               lassigner.Lmax, n_per_mpc))
-
-    print("should be the same {:f}".format(lassigner.return_n_at_z(3.1)))
-
-    plt.loglog(log_bin_cens, 1.0*lf/(max(lf)), 'k*')
-    plt.xlabel("Luminosity erg/s")
-    plt.ylabel("N (arbitrary scale)")
-
-    plt.ylim(1e-5, 1)
-    plt.show()
-
 
 

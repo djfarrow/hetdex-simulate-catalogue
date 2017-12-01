@@ -1,0 +1,111 @@
+"""
+Module to take a lognormal catalogue
+from the Danny-edited version of lognormal_galaxies
+and add proper redshifts, ra, dec and luminosity as
+well as apply a selection function model
+
+Everything in h=1.0
+
+AUTHORS: Daniel Farrow (MPE)
+
+"""
+
+from __future__ import absolute_import
+
+import argparse
+import ConfigParser
+from numpy import array, pi, arange
+from astropy.table import Table
+from simcat.rotate import do_rotation
+from simcat.redshift_space import add_observed_redshift 
+from simcat.universe import get_cosmology, get_luminosity_assigner, get_luminosity_assigner_oii
+from simcat.mangle import apply_mangle_mask
+from simcat.generate_snrs_from_flim_curve import read_flim_file, generate_snr_values
+
+def prepare_catalogue(args = None):
+
+    # command line options
+    parser = argparse.ArgumentParser(description="Process the new version of the lognormal catalogue")
+    parser.add_argument("config_file", type=str, help="Config file")
+    parser.add_argument("fname", type=str, help="Input file name")
+    parser.add_argument("outname", type=str, help="Output file name")
+    parser.add_argument('--seed', default=None, help="Seed for RNG")
+    opts = parser.parse_args(args=args)
+    
+    # read config file 
+    conf = ConfigParser.ConfigParser()
+    conf.read(opts.config_file)
+
+    # work out wavelength and select luminosity function based on line 
+    line = conf.get('Simulation', 'line')
+    if line == "LAE":
+        lambda_ = 1215.67
+        lassigner = get_luminosity_assigner(h=1.0, rseed=opts.seed)
+    elif line == "OII":
+        lambda_ = 3727.3
+        lassigner = get_luminosity_assigner_oii(h=1.0, rseed=opts.seed)
+    elif line == "CIII":
+        lambda_ = 1908.734 # from SDSS folk
+        raise Exception("Not supported yet!")
+    else:
+        raise Exception("Unrecognized option!")
+   
+    cosmo = get_cosmology(h=1.0)
+
+    # read input
+    table = Table.read(opts.fname)
+
+    # apply transformations to table
+    print("Cutting redshift range")
+    zlow = conf.getfloat('Simulation', 'zlow') 
+    zhigh = conf.getfloat('Simulation', 'zhigh')
+    sel = (table["z"] > zlow) & (table["z"] < zhigh)
+    table = table[sel]
+
+    print("Rotating to new ra, dec")
+    racen = conf.getfloat('Simulation', 'racen')
+    deccen = conf.getfloat('Simulation', 'deccen')
+    do_rotation(table, racen, deccen)
+
+    print("Adding redshifts")
+    add_observed_redshift(table, lambda_=lambda_)
+
+    print("Setting correct number density")
+    sel = lassigner.return_set_with_correct_ndensity(table["z_realspace_true"], table["ndens"])
+    table = table[sel]
+
+    print("Applying Mangle mask")
+    mask_fname = conf.get('Simulation', 'mask')
+    mangle_bin = conf.get('Paths', 'mangle_bin')
+    sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, mangle_bin, tmpname=opts.outname + ".txt")
+    table = table[sel2]
+    table["SHOT_NAME"] = polyids
+
+    if len(polyids) == 0:
+        raise Exception("No objects in mask!")
+
+    if not conf.has_option('Simulation', 'det_frac_z'):
+       
+        # assign luminosities if needed
+        print("Assigning luminosities. This is really SLOW")
+        # cast to float to free up memory
+        table["L"] = array(lassigner.random_ls(table["z_realspace_true"]), dtype=float)
+        
+        # assign flux - NB this needs to be the real distance!
+        Ldist = array(cosmo.luminosity_distance(table["z_realspace_true"]).to('cm'), dtype=float)
+        table["Ldist"] = Ldist
+        table["flux"] = table["L"]/(4.0*pi*Ldist*Ldist)
+ 
+    # add an ID and a flux
+    table["ID"] = arange(len(table["ra"]))
+    table["lambda"] = 1215.7 # for simsrc compatibility
+
+    print("Generating SNR values")
+    flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits')) 
+    table["SNR"], table["SNR_OBS"], table["FLUX_OBS"] = generate_snr_values(flux_limits, table["z"], table["flux"])
+     
+    table.write(opts.outname)
+
+
+if __name__ == '__main__':
+    prepare_catalogue()

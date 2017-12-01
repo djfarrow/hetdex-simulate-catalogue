@@ -29,13 +29,13 @@ from pymangle import Mangle
 from astropy import constants as const
 from astropy.io.fits import getheader
 from astropy.table import Table
-from simhetdex.misc.universe import get_cosmology, get_luminosity_assigner, get_luminosity_assigner_oii
+from simcat.universe import get_cosmology, get_luminosity_assigner, get_luminosity_assigner_oii
 
 
 def rotation_matrix(angle, axis):
     """
     Produce a 3D rotation matrix for a rotation of
-    angle about unit verctor axis
+    angle about unit vector axis
 
     Uses Euler-Rodrigues Formula
 
@@ -258,7 +258,7 @@ def main():
         # cast to float to free up memory
         table["L"] = array(lassigner.random_ls(table["zreal"]), dtype=float)
         
-        # assign flux
+        # assign flux - NB this needs to be the real distance!
         Ldist = array(cosmo.luminosity_distance(table["zreal"]).to('cm'), dtype=float)
         table["Ldist"] = Ldist
         table["flux"] = table["L"]/(4.0*pi*Ldist*Ldist)
