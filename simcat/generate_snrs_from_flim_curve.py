@@ -9,7 +9,7 @@ Daniel Farrow (MPE) 2017
 from argparse import ArgumentParser
 from astropy.table import Table
 from scipy.interpolate import interp1d
-from numpy import ones, array
+from numpy import ones, array, errstate, isfinite
 from numpy.random import normal
 
 def read_flim_file(filename):
@@ -30,7 +30,7 @@ def read_flim_file(filename):
         when passed a redshift
     """
 
-    #just apply the sensitivity estimates
+    # just apply the sensitivity estimates
     table_limit = Table.read(filename, 
                        names=['redshift',  'vertex', 'centered1', 'centered7'],
                        format='ascii') 
@@ -71,16 +71,20 @@ def generate_snr_values(flux_limits, z, flux, limits_rescale=None):
     noise = (limits_rescale*flims)/5.0
     flux_obs = flux + noise*normal(size=len(flims))
 
-    snr = 5.0*flux/noise
+    # avoid divide by zero errors. If noise is zero set SNR = 0
+    with errstate(divide="ignore"):
+        snr = 5.0*flux/noise
+        snr_obs = flux_obs/noise
 
-    snr_obs = flux_obs/noise
+        snr[~ isfinite(snr)] = 0
+        snr_obs[~ isfinite(snr_obs)] = 0
 
     return snr, snr_obs, flux_obs
 
 
 if __name__ == '__main__':
 
-    # Parse user arguments
+    # parse user arguments
     parser = ArgumentParser(description="Add SNR values to a catalogue, by rescaling an input flux limit curve")
     parser.add_argument('flimfile', type=str, help="""Filename containing a list of shots, and
                                                       the flux limit file corresponding to them.""")
@@ -92,7 +96,7 @@ if __name__ == '__main__':
     
     opts = parser.parse_args()
     
-    # Add SNRs and output
+    # add SNRs and output
     table = Table.read(opts.catin)
     
     #shot_names = table["SHOT_NAME"]
@@ -102,7 +106,7 @@ if __name__ == '__main__':
     snr_obs = 999*ones(len(table))
     flux_obs = 999*ones(len(table))
     
-    # Loop over list of shots names and flux limit files
+    # loop over list of shots names and flux limit files
     if not opts.flimdirect:
         with open(opts.flimfile, 'r') as fp:
             for line in fp:
@@ -110,7 +114,7 @@ if __name__ == '__main__':
                 if els[0] == "#":
                     continue
         
-                # Add flux limits for this shot
+                # add flux limits for this shot
                 sel = (shot_names == els[0])
                 flux_limits = read_flim_file(els[1])
                 snrs[sel], snr_obs[sel], flux_obs[sel] = generate_snr_values(flux_limits, table[sel]['z'], table[sel]['flux'], 
