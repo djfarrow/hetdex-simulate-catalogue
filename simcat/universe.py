@@ -5,7 +5,7 @@ across multiple simulation scripts
 
 from numpy import array, power
 from astropy.cosmology import FlatLambdaCDM
-from simhetdex.misc.luminosity_assigner import LuminosityAssigner
+from luminosity_assigner import LuminosityAssigner
 
 def get_cosmology(h=0.67):
     """
@@ -51,8 +51,6 @@ def get_luminosity_assigner(h=0.7, rseed=None):
     # This is the z=3.1 Ciardullo 2012
     # now test the luminosity assignment stuff    
     ciardullo_h = 0.7
-    Lmin = 1e42
-    Lmax = 1e44 
     # in randoms smallest and biggest L are 1.09e42 8.66e43 
 
     print("Using luminosity function scaled to h={:f}".format(h))
@@ -64,10 +62,9 @@ def get_luminosity_assigner(h=0.7, rseed=None):
     zs = [3.113]
     #Lmin *= (ciardullo_h/h * ciardullo_h/h)
     flim = 3e-17 # really small number in ergs/s/cm^-2
-    Lmax *= (ciardullo_h/h * ciardullo_h/h)
 
     cosmo = get_cosmology(h = h)
-    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, Lmax, lf_h=h, rseed=rseed)
+    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, lf_h=h, rseed=rseed)
  
     return lassigner
 
@@ -93,17 +90,15 @@ def get_luminosity_assigner_oii(h=0.7, rseed=None):
     logphistar1 = -2.34
 
     # highz [0.1419<z<0.4682];
-    # logLstar = 41.395
-    # alpha = -1.2
-    # logphistar = -2.385
+    logLstar2 = 41.395
+    alpha2 = -1.2
+    logphistar2 = -2.385
 
     phi_stars = array([power(10, logphistar1)])
     Lstars = array([power(10, logLstar1)])
     alphas = [alpha1]
 
     lf_h = 0.7
-    Lmin = 1e39
-    Lmax = 1e43 
 
     print("Using luminosity function scaled to h={:f}".format(h))
 
@@ -114,10 +109,9 @@ def get_luminosity_assigner_oii(h=0.7, rseed=None):
     Lstars = Lstars * lf_h/h * lf_h/h 
     zs = [0.1]
     flim = 3e-17 # really small number in ergs/s/cm^-2
-    Lmax *= (lf_h/h * lf_h/h)
 
     cosmo = get_cosmology(h = h)
-    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, Lmax, lf_h=h, rseed=rseed)
+    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, lf_h=h, rseed=rseed)
  
     return lassigner
 

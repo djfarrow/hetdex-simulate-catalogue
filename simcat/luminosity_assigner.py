@@ -20,7 +20,10 @@ class LuminosityAssigner():
     galaxies. Pre-tabulates a series of cumulative
     luminosity functions and uses them to assign
     luminosities. Hard coded for the range 
-    z=1.0 to z=4.0!!
+    z=0.001 to z=4.0
+
+    TODO: Better way of choosing Lmax, make
+    sure always past knee even when Lmin small?
 
     Parameters
     ----------
@@ -35,16 +38,20 @@ class LuminosityAssigner():
     cosmo : float
        a cosmology with which to compute the 
        Lmins from flim
-    Lmax : floats
-        the maximum luminosity.
     lf_h : float
        the H/100 of the cosmology appropriate for the
        luminosity function (only passed to store here, not
        used in class)
+    NZBINS : int (optional)
+       number of n-bins to evaluate the luminosity function at
+       between 0.001<z<4.0  (default 1000; tested 1% accuracy)
+    NLBINS : int (optional)
+       number of luminosity bins to integrate LF, between Lmin
+       and Lmax (default 40000; tested to 1% accuracy)
     """
 
-    def __init__(self, Lstars, alphas, phi_stars, zs, flim, cosmo, Lmax, lf_h=1.0, 
-                 det_frac_v_z = None, rseed=None):
+    def __init__(self, Lstars, alphas, phi_stars, zs, flim, cosmo, lf_h=1.0, 
+                 det_frac_v_z = None, rseed=None, NZBINS=2000, NLBINS=40000):
 
         if len(Lstars) != len(alphas) or len(zs) != len(alphas):
             raise ValueError("Lstar, alpha or zs are not all of the same length")
@@ -54,11 +61,11 @@ class LuminosityAssigner():
         self.iclfs = []
         self.flim = flim
         self.cosmo = cosmo 
-        self.Lmax = Lmax
         self.nzs = len(self.zs)
-        self.zbins = linspace(0.001, 4.0, 1000)
+        self.zbins = linspace(0.001, 4.0, NZBINS)
         self.zbin_cens = 0.5*(self.zbins[:-1] + self.zbins[1:])
         self.fourpi = 4.0*pi
+        self.NLBINS = NLBINS
 
         # Seed the random number generator
         rand.seed(seed=rseed) 
@@ -86,16 +93,25 @@ class LuminosityAssigner():
         for z in self.zbin_cens:
             lf = self.return_lf_at_z(z)
             Lmin = self.return_lmin_at_z(z)
-            lbins = linspace(Lmin, Lmin*500.0, 1000)
+            Lmax = self.return_lmax_at_z(z)
+
+            # Bin in log space
+            # if do log space try taking log of L before passing to interp func
+            #lbins = power(10, linspace(log10(Lmin), log10(Lmin*10.0), self.NLBINS))
+            lbins = linspace(Lmin, Lmax, self.NLBINS)
 
             ls = lf(lbins)
             clf = cumsum(ls)
             clf = array(clf)/max(clf)
 
+            #print(lbins)
+            #print(clf)
+
             #import matplotlib.pyplot as plt
             #plt.loglog(lbins, clf, 'k-')
             #plt.show()
             self.iclfs.append(interp1d(clf, lbins, fill_value="extrapolate"))
+            #self.iclfs.append(interp1d(clf, lbins))
 
         
        # import matplotlib.pyplot as plt
@@ -126,10 +142,11 @@ class LuminosityAssigner():
         """
         thisLstar = self.Lstars_func(zin)
         thisAlpha = self.alphas_func(zin)
+        Lmin = self.return_lmin_at_z(zin)
 
         if normed: 
             sf = schechter_factory(thisLstar, thisAlpha, 1.0)
-            return schechter_factory(thisLstar, thisAlpha, 1.0/sf(self.Lmin))
+            return schechter_factory(thisLstar, thisAlpha, 1.0/sf(Lmin))
         else:
             this_phi = self.phi_star_func(zin)
             return schechter_factory(thisLstar, thisAlpha, this_phi)
@@ -193,10 +210,10 @@ class LuminosityAssigner():
         """
 
         Lmin = self.return_lmin_at_z(zin)
-        lbins = linspace(Lmin, self.Lmax, 120) 
+        Lmax = self.return_lmax_at_z(zin)
+        lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.NLBINS))
         lfmod_unnorm = self.return_lf_at_z(zin, normed=False)
-        n_per_mpc = trapz(lfmod_unnorm(lbins), x=lbins/self.Lstars_func(zin))
-        
+        n_per_mpc = trapz(lfmod_unnorm(lbins), x=lbins/self.Lstars_func(zin))        
 
         return n_per_mpc
 
@@ -208,12 +225,24 @@ class LuminosityAssigner():
 
         return Lmin
 
+    def return_lmax_at_z(self, z):
+        """ Assume Lmax of 20*L* or 1000*Lmin, whichever 
+            is bigger """
+
+        lmin = self.return_lmin_at_z(z)
+        lstar = self.Lstars_func(z)
+        #lmax = lstar*2
+
+        #if lmin*1000 > lmax: 
+        return lmin*1000
+ 
+        #return lmax
+
     def return_n_x_arrays(self, zmin, zmax, bins=1000):
         """ Return an array of number density versus x """
   
         zrange = linspace(zmin, zmax, bins)
         xrange_ = self.cosmo.comoving_distance(zrange).value  
-
         ns = [self.return_n_at_z(x) for x in zrange]
 
         print(ns[0])
@@ -268,13 +297,14 @@ class LuminosityAssigner():
         z : float
             redshift of object
        """
-  
+        raise Exception("Deprecated! No idea if this works!")  
         lf = self.return_lf_at_z(z, normed=True) 
 
         # keep randomly choosing Ls until one is selected 
         accept = False
+        lmax = return_lmax_at_z(z)
         while not accept:
-            L = rand.uniform(low=self.Lmin, high=self.Lmax)
+            L = rand.uniform(low=self.Lmin, high=lmax)
             p = rand.uniform(low=0.0, high=1.0)
             
             if p < lf(L):
