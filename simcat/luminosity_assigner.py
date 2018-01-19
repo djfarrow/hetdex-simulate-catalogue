@@ -1,7 +1,7 @@
 from __future__ import (absolute_import, print_function)
 from scipy.integrate import quad
 from scipy.interpolate import interp1d
-from numpy import linspace, power, exp, log10, trapz, array, digitize, cumsum, pi
+from numpy import linspace, power, exp, log10, trapz, array, digitize, cumsum, pi, array, insert
 import numpy.random as rand
 from astropy.table import Table
 
@@ -44,14 +44,14 @@ class LuminosityAssigner():
        used in class)
     NZBINS : int (optional)
        number of n-bins to evaluate the luminosity function at
-       between 0.001<z<4.0  (default 1000; tested 1% accuracy)
+       between 0.001<z<4.0  (default 2000; tested 1% accuracy)
     NLBINS : int (optional)
        number of luminosity bins to integrate LF, between Lmin
-       and Lmax (default 40000; tested to 1% accuracy)
+       and Lmax (default 2000; tested to 1% accuracy)
     """
 
     def __init__(self, Lstars, alphas, phi_stars, zs, flim, cosmo, lf_h=1.0, 
-                 det_frac_v_z = None, rseed=None, NZBINS=2000, NLBINS=40000):
+                 det_frac_v_z = None, rseed=None, NZBINS=2000, NLBINS=2000):
 
         if len(Lstars) != len(alphas) or len(zs) != len(alphas):
             raise ValueError("Lstar, alpha or zs are not all of the same length")
@@ -90,6 +90,7 @@ class LuminosityAssigner():
         # precompute cumulative luminosity functions (clf)
         # save inverse clf (iclf): a function to map a number between 0 and 1 
         # to a luminosity
+        #import matplotlib.pyplot as plt
         for z in self.zbin_cens:
             lf = self.return_lf_at_z(z)
             Lmin = self.return_lmin_at_z(z)
@@ -97,19 +98,26 @@ class LuminosityAssigner():
 
             # Bin in log space
             # if do log space try taking log of L before passing to interp func
-            #lbins = power(10, linspace(log10(Lmin), log10(Lmin*10.0), self.NLBINS))
-            lbins = linspace(Lmin, Lmax, self.NLBINS)
-
+            lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.NLBINS))
             ls = lf(lbins)
-            clf = cumsum(ls)
+
+            # Do the Trapezium rule for every element
+            array1 = insert(ls, 0, 0.0) # y_a = [0, y1, y2, y3]; ls = [y1, y2, y3]
+            hs = insert(lbins[1:] - lbins[:-1], 0, 0.0) # h = [0, h1, h2, h3]
+            trapzs = (hs/2.0)*(array1[:-1] + ls) # trap1 = (0 + y1)*0, trap2 = (y2 + y1)*h1/2
+            clf = cumsum(trapzs)
             clf = array(clf)/max(clf)
 
             #print(lbins)
             #print(clf)
+            #lbins_lin = linspace(Lmin, Lmax, self.NLBINS)
+            #clf_lin = cumsum(lf(lbins_lin))
+            #clf_lin = array(clf_lin)/max(clf_lin)
 
-            #import matplotlib.pyplot as plt
-            #plt.loglog(lbins, clf, 'k-')
+            #plt.loglog(lbins, clf, marker="*") 
+            #plt.loglog(lbins_lin, clf_lin, marker=".")
             #plt.show()
+
             self.iclfs.append(interp1d(clf, lbins, fill_value="extrapolate"))
             #self.iclfs.append(interp1d(clf, lbins))
 
@@ -226,17 +234,12 @@ class LuminosityAssigner():
         return Lmin
 
     def return_lmax_at_z(self, z):
-        """ Assume Lmax of 20*L* or 1000*Lmin, whichever 
-            is bigger """
+        """ Assume Lmax of 3000*Lmin - tested n-density to 1%"""
 
         lmin = self.return_lmin_at_z(z)
-        lstar = self.Lstars_func(z)
-        #lmax = lstar*2
 
-        #if lmin*1000 > lmax: 
-        return lmin*1000
+        return lmin*3000
  
-        #return lmax
 
     def return_n_x_arrays(self, zmin, zmax, bins=1000):
         """ Return an array of number density versus x """
@@ -245,7 +248,6 @@ class LuminosityAssigner():
         xrange_ = self.cosmo.comoving_distance(zrange).value  
         ns = [self.return_n_at_z(x) for x in zrange]
 
-        print(ns[0])
         return xrange_, ns
 
     def random_ls(self, zs):
@@ -283,9 +285,9 @@ class LuminosityAssigner():
         return L
       
 
-    def random_l_rejection_sampling(self, z):
+    def random_l_rejection_sampling(self, zs):
         """
-        Generate a luminosity sampled from given LFs.
+        Generate a luminosities sampled from given LFs.
         Just calling this gives an LF of the correct
         shape but not number density. This uses rejection
         sampling to produce the distribution. It is much,
@@ -297,20 +299,25 @@ class LuminosityAssigner():
         z : float
             redshift of object
        """
-        raise Exception("Deprecated! No idea if this works!")  
-        lf = self.return_lf_at_z(z, normed=True) 
+        #raise Exception("Deprecated! No idea if this works!")  
 
-        # keep randomly choosing Ls until one is selected 
-        accept = False
-        lmax = return_lmax_at_z(z)
-        while not accept:
-            L = rand.uniform(low=self.Lmin, high=lmax)
-            p = rand.uniform(low=0.0, high=1.0)
-            
-            if p < lf(L):
-                accept = True
+        larray = []
+        for z in zs:
+            lf = self.return_lf_at_z(z, normed=True) 
+            lmax = self.return_lmax_at_z(z)
+            lmin = self.return_lmin_at_z(z)
 
-        return L
+            # keep randomly choosing Ls until one is selected 
+            accept = False
+            while not accept:
+                L = rand.uniform(low=lmin, high=lmax)
+                p = rand.uniform(low=0.0, high=1.0)
+                
+                if p < lf(L):
+                    accept = True
+                    larray.append(L)
+
+        return array(larray)
 
 
     def return_set_with_correct_ndensity(self, zs, nsim, det_frac_v_z=None, 
@@ -361,6 +368,9 @@ class LuminosityAssigner():
             nsim = max(ntargets)
 
         ratios = ntargets/nsim # fraction to keep
+
+        #table_ratios = Table([zs, ratios])
+        #table_ratios.write("test_ratios.fits")
 
         if any(ratios > 1.01):
 

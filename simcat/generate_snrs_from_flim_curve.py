@@ -73,11 +73,11 @@ def generate_snr_values(flux_limits, z, flux, limits_rescale=None):
 
     # avoid divide by zero errors. If noise is zero set SNR = 0
     with errstate(divide="ignore"):
-        snr = 5.0*flux/noise
+        snr = flux/noise
         snr_obs = flux_obs/noise
 
-        snr[~ isfinite(snr)] = 0
-        snr_obs[~ isfinite(snr_obs)] = 0
+        snr[~ isfinite(snr)] = -99
+        snr_obs[~ isfinite(snr_obs)] = -99
 
     return snr, snr_obs, flux_obs
 

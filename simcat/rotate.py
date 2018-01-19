@@ -70,10 +70,6 @@ def do_rotation(table, racen, deccen):
     rpos = dot(mat, pos)
     table["ra"], table["dec"] = xyztoradec(rpos[0], rpos[1], rpos[2])
 
-
-
-
-
-
-
+    #table["ra_unrot"], table["dec_unrot"] = xyztoradec(pos[0], pos[1], pos[2]) 
+    #table["ra_unrot"][table["ra_unrot"] > 180.0] -= 360.0
 

@@ -51,7 +51,6 @@ def get_luminosity_assigner(h=0.7, rseed=None):
     # This is the z=3.1 Ciardullo 2012
     # now test the luminosity assignment stuff    
     ciardullo_h = 0.7
-    # in randoms smallest and biggest L are 1.09e42 8.66e43 
 
     print("Using luminosity function scaled to h={:f}".format(h))
     # smaller h -> bigger size -> smaller phi*
@@ -60,8 +59,7 @@ def get_luminosity_assigner(h=0.7, rseed=None):
     Lstars = array([5.75e42]) * ciardullo_h/h * ciardullo_h/h 
     alphas = [-1.65]
     zs = [3.113]
-    #Lmin *= (ciardullo_h/h * ciardullo_h/h)
-    flim = 3e-17 # really small number in ergs/s/cm^-2
+    flim = 6.0e-18 # really small number in ergs/s/cm^-2 
 
     cosmo = get_cosmology(h = h)
     lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, lf_h=h, rseed=rseed)
@@ -108,7 +106,7 @@ def get_luminosity_assigner_oii(h=0.7, rseed=None):
     # smaller h -> bigger size -> (smaller flux) brighter L
     Lstars = Lstars * lf_h/h * lf_h/h 
     zs = [0.1]
-    flim = 3e-17 # really small number in ergs/s/cm^-2
+    flim = 6e-18 # really small number in ergs/s/cm^-2 this is less than 1-sigma 
 
     cosmo = get_cosmology(h = h)
     lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, lf_h=h, rseed=rseed)

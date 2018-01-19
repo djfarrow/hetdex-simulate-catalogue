@@ -45,13 +45,13 @@ def test_number_density(z, lassigner):
     n_per_mpc = lassigner.return_n_at_z(z)
     n_per_mpc_interp = lassigner.n_with_completeness(z)
 
-    # within 1% of truth?
+    # within 2% of truth?
     assert abs(n_per_mpc/n_per_mpc_ref - 1.0) < 0.01
     assert abs(n_per_mpc_interp/n_per_mpc_ref - 1.0) < 0.01
 
 
 @pytest.mark.parametrize("z", [0.05, 0.5, 2.5, 3.5])
-def test_luminosities(z, lassigner, plot = False, verbose = False):
+def test_luminosities(z, lassigner, plot = False):
     """ Test luminosity assignment - at fixed z. """
 
     lmin = lassigner.return_lmin_at_z(z)
@@ -75,6 +75,9 @@ def test_luminosities(z, lassigner, plot = False, verbose = False):
     err = sqrt(1.0*hist)
     err[hist == 0] = 1e6 # big error for empty hist  
     lf_err = err/lf_norm
+ 
+    print(lf)
+
 
     # get model LF for this redshift integrate within
     # bins to get better accuracy
@@ -93,16 +96,15 @@ def test_luminosities(z, lassigner, plot = False, verbose = False):
 
     diff = abs(lf - lfmod_vals)
 
-    if verbose:
-        print("Differences:")
-        print(diff)
-        print(20.0*lf_err)
-        print("Which are bigger than 20* the error:")
-        print(diff > 20.0*lf_err)
+    print("Differences:")
+    print(diff)
+    print(20.0*lf_err)
+    print("Which are bigger than 20* the error:")
+    print(diff > 20.0*lf_err)
 
     # ensure all bins with 20-sigma 
     assert all(diff < 20.0*lf_err)
 
 
-#test_luminosities(0.05, get_luminosity_assigner(), plot=True)
+#test_luminosities(3.5, get_luminosity_assigner(), plot=True)
 #test_luminosities(0.6, get_luminosity_assigner_oii(), plot=True)
