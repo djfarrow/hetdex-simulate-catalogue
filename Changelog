@@ -1,0 +1,65 @@
+2018-01-19 Daniel Farrow <dfarrow@mpe.mpg.de>
+
+    * scripts/generate_n_v_r_file.py: Output OII file too
+    * simcat/generate_snrs_from_flim_curve.py: Fixed bug where gave 5* too
+      much SNR
+    * simcat/luminosity_assigner.py: Integrate in log space, set parameters to
+      achieve 1% accuracy
+    * simcat/prepare_lognormal_cat_v2.py: Added legacy support for the old
+      catalogues. Scaling output luminosities by h
+    * modified:   simcat/rotate.py: Added optional output (commented)
+    * modified:   simcat/universe.py: Can't remember - nothing big :-s
+    * modified: tests/test_luminosity_assigner.py: Dunno? Nothing big.
+
+2017-12-15 Daniel Farrow <dfarrow@mpe.mpg.de>
+
+       * setup.py: install script
+       * simcat/luminosity_assigner.py: Lmax is now computed from Lmin,
+         rather than being fixed
+       * simcat/universe.py: Modified call to luminosity assigner to
+         remove Lmax
+       * tests/test_luminosity_assigner.py: Test to 1% accuracy
+
+
+2017-12-01 Daniel Farrow <dfarrow@mpe.mpg.de>
+
+        * Generate number density file for lognormal code
+          -> new file:   scripts/generate_n_v_r_file.py
+        * Avoided divide by zero by setting SNR = 0 for objects where noise=0
+          -> modified:   simcat/generate_snrs_from_flim_curve.py
+        * Wrapper for Mangle
+          -> new file:   simcat/mangle.py
+
+2017-12-01 Daniel Farrow <dfarrow@mpe.mpg.de.>
+
+       * Changed imports to be from simcat
+       modified:   simcat/prepare_lognormal_cats.py
+       modified:   simcat/prepare_random_cats.py
+
+       * Fixed small bug (it wouldn't even run):
+       modified:   simcat/generate_snrs_from_flim_curve.py
+
+       * Added method to output n-density versus comoving r
+       modified:   simcat/luminosity_assigner.py
+
+       * New script to process the lognormal cats:
+       new file:   simcat/prepare_lognormal_cat_v2.py
+
+       * Code to deal with redshift transformations
+       new file:   simcat/redshift_space.py
+
+       * Code to rotate ra/dec (cut out from older script)
+       new file:   simcat/rotate.py
+
+2017-11-24 Daniel Farrow <dfarrow@mpe.mpg.de>
+
+    Initial commit of code moved from simhetdex
+
+        * new file:   scripts/lognormal_to_catalogue.bash
+        * new file:   simcat/combine_random_cats.py
+        * new file:   simcat/generate_snrs_from_flim_curve.py
+        * new file:   simcat/luminosity_assigner.py
+        * new file:   simcat/prepare_lognormal_cats.py
+        * new file:   simcat/prepare_random_cats.py
+        * new file:   simcat/universe.py
+
