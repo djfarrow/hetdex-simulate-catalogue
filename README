@@ -1,0 +1,3 @@
+-> z always refers to the observed redshift assuming LAE rest-frame wavelength
+-> z realspace is the above redshift in realspace
+-> z_realspace_true is the actual redshift of the source (which can be different from z_realspace for stuff that's not Lyman-alpha)
