@@ -1,3 +1,8 @@
+2018-01-22 Daniel Farrow <dfarrow@mpe.mpg.de>
+
+    * new file:   README
+    * renamed:    simcat/prepare_lognormal_cat_v2.py -> simcat/prepare_lognormal_cats.py
+
 2018-01-19 Daniel Farrow <dfarrow@mpe.mpg.de>
 
     * scripts/generate_n_v_r_file.py: Output OII file too

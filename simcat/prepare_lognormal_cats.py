@@ -70,7 +70,7 @@ def prepare_lognormal_catalogue(args = None):
     parser.add_argument("config_file", type=str, help="Config file")
     parser.add_argument("fname", type=str, help="Input file name")
     parser.add_argument("outname", type=str, help="Output file name")
-    parser.add_argument('--seed', default=None, help="Seed for RNG")
+    parser.add_argument('--seed', default=None, help="Seed for RNG", type=int)
     parser.add_argument('--mangled_fn', default=None, help="Output masked file to the specified filename (default: None)", type=str)
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     opts = parser.parse_args(args=args)
@@ -140,11 +140,11 @@ def prepare_lognormal_catalogue(args = None):
     sel = (table["z"] > zlow) & (table["z"] < zhigh)
     table = table[sel]
 
-    # apply transformations to table
-    print("Rotating to new ra, dec")
-    racen = conf.getfloat('Simulation', 'racen')
-    deccen = conf.getfloat('Simulation', 'deccen')
-    do_rotation(table, racen, deccen)
+    # apply transformations to table - already done
+    #print("Rotating to new ra, dec")
+    #racen = conf.getfloat('Simulation', 'racen')
+    #deccen = conf.getfloat('Simulation', 'deccen')
+    #do_rotation(table, racen, deccen)
 
     print("Setting correct number density")
     sel = lassigner.return_set_with_correct_ndensity(table["z_realspace_true"], table["ndens"])
