@@ -1,3 +1,8 @@
+2018-01-29 Daniel Farrow <dfarrow@mpe.mpg.de>
+
+      * modified:   simcat/prepare_lognormal_cats.py: Cast seed to int. Don't
+                    compute ra/dec (left up to lognormal code)
+
 2018-01-22 Daniel Farrow <dfarrow@mpe.mpg.de>
 
     * new file:   README
