@@ -153,7 +153,7 @@ def prepare_lognormal_catalogue(args = None):
     print("Applying Mangle mask")
     mask_fname = conf.get('Simulation', 'mask')
     mangle_bin = conf.get('Paths', 'mangle_bin')
-    sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, mangle_bin, tmpname=opts.outname + ".txt")
+    sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, mangle_bin, tmpname=opts.fname + ".txt")
     table = table[sel2]
     table["SHOT_NAME"] = polyids
 
