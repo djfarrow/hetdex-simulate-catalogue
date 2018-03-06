@@ -12,7 +12,7 @@ from scipy.interpolate import interp1d
 from numpy import ones, array, errstate, isfinite
 from numpy.random import normal
 
-def read_flim_file(filename):
+def read_flim_file(filename, random_flim_noise=None):
     """
     Read a file containing the flux limit, in the
     format of the Wiki flux limit predictions
@@ -91,6 +91,9 @@ if __name__ == '__main__':
     parser.add_argument('--flimdirect', action="store_true", help="""If passed, instead of passing a list
                                                                      of shots and flux limit files, pass
                                                                      the flux limit file directly""")
+    parser.add_argument('--random-flim-noise', type=float, 
+                        default=None, help="Specify the fractional random noise to add to the flux limit curve. %(default)s")
+
     parser.add_argument('catin', type=str, help="Input catalogue")
     parser.add_argument('catout', type=str, help="Output catalogue")
     
@@ -116,15 +119,18 @@ if __name__ == '__main__':
         
                 # add flux limits for this shot
                 sel = (shot_names == els[0])
-                flux_limits = read_flim_file(els[1])
+                flux_limits = read_flim_file(els[1], random_flim_noise=opts.random_flim_noise)
                 snrs[sel], snr_obs[sel], flux_obs[sel] = generate_snr_values(flux_limits, table[sel]['z'], table[sel]['flux'], 
                                                                              limits_rescale=table[sel]['KARL_SHOT_DEPTH_RESCALE'])
     else:
-        flux_limits = read_flim_file(opts.flimfile)
+        flux_limits = read_flim_file(opts.flimfile, random_flim_noise=opts.random_flim_noise)
         snrs, snr_obs, flux_obs = generate_snr_values(flux_limits, table['z'], table['flux'])#, 
     #                                                  limits_rescale=table['KARL_SHOT_DEPTH_RESCALE'])
     
-   
+    table["SNR"] = snrs
+    table["SNR_OBS"] = snr_obs
+    table["FLUX_OBS"] = flux_obs
+  
     table.write(opts.catout)
 
 

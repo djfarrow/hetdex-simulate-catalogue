@@ -34,7 +34,7 @@ def get_cosmology(h=0.67):
     return _flc
 
 
-def get_luminosity_assigner(h=0.7, rseed=None):
+def get_luminosity_assigner(h=0.7, case="gronwall17", rseed=None):
     """
     Return the luminosity assigner class. Scale
     luminosity function by h
@@ -48,26 +48,44 @@ def get_luminosity_assigner(h=0.7, rseed=None):
         number generator
     """
 
-    # This is the z=3.1 Ciardullo 2012
-    # now test the luminosity assignment stuff    
-    ciardullo_h = 0.7
-
-    print("Using luminosity function scaled to h={:f}".format(h))
-    # smaller h -> bigger size -> smaller phi*
-    phi_stars = array([6.76e-4]) * h/ciardullo_h * h/ciardullo_h * h/ciardullo_h  
-    # smaller h -> bigger size -> (smaller flux) brighter L
-    Lstars = array([5.75e42]) * ciardullo_h/h * ciardullo_h/h 
-    alphas = [-1.65]
-    zs = [3.113]
+    cosmo = get_cosmology(h = h)
     flim = 6.0e-18 # really small number in ergs/s/cm^-2 
 
-    cosmo = get_cosmology(h = h)
-    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, lf_h=h, rseed=rseed)
+    if case == "ciardullo12_no_ev": 
+        rlf_h = 0.7
+        parray = array([6.76e-4])
+        larray = array([5.75e42])
+        alphas = [-1.65]
+        zs = [3.113]
+
+    # paper in prep but parameters from Leung+2016
+    elif case == "gronwall17":
+      
+        rlf_h = 0.7
+        larray = array([power(10, 42.61), power(10, 42.77)])
+        parray = array([power(10, -3.08), power(10, -2.98)])
+        alphas = [-1.65, -1.65]
+        zs = [2.063, 3.104]
+
+    else:
+
+        raise Exception("Luminosity function not found!")
+
+
+    print("Using {:s} luminosity function scaled to h={:f}".format(case, h))
+
+    # smaller h -> bigger size -> smaller phi*
+    phi_stars = parray * h/rlf_h * h/rlf_h * h/rlf_h  
+
+    # smaller h -> bigger size -> (smaller flux) brighter L
+    Lstars = larray * rlf_h/h * rlf_h/h 
+
+    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, 1.5, 3.6, lf_h=h, rseed=rseed)
  
     return lassigner
 
 
-def get_luminosity_assigner_oii(h=0.7, rseed=None):
+def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
     """
     Return the luminosity assigner class. Scale
     luminosity function by h
@@ -81,35 +99,28 @@ def get_luminosity_assigner_oii(h=0.7, rseed=None):
         number generator
     """
 
-    # Chi-Ting Numbers
-    # lowz [0<z<0.1419]:
-    logLstar1 = 41.07
-    alpha1 = -1.2
-    logphistar1 = -2.34
+    flim = 6e-18 # really small number in ergs/s/cm^-2 this is less than 1-sigma
+ 
+    # Use Ciardullo 2013+
+    if case == "ciardullo13":
+        rlf_h = 0.7
+        larray = array([power(10, x) for x in [41.07, 41.29, 41.50, 41.68]])
+        parray = array([power(10, x) for x in [-2.34, -2.34, -2.43, -2.54]])
+        alphas = array([-1.2, -1.2, -1.2, -1.2])
+        zs = array([0.1, 0.26, 0.39, 0.51])
+    else:
+        raise Exception("Unrecognized luminosity function choice!")
 
-    # highz [0.1419<z<0.4682];
-    logLstar2 = 41.395
-    alpha2 = -1.2
-    logphistar2 = -2.385
-
-    phi_stars = array([power(10, logphistar1)])
-    Lstars = array([power(10, logLstar1)])
-    alphas = [alpha1]
-
-    lf_h = 0.7
-
-    print("Using luminosity function scaled to h={:f}".format(h))
+    print("Using {:s} luminosity function for OII scaled to h={:f}".format(case, h))
 
     # smaller h -> bigger size -> smaller phi*
-    phi_stars = phi_stars * h/lf_h * h/lf_h * h/lf_h  
+    phi_stars = parray * h/rlf_h * h/rlf_h * h/rlf_h  
 
     # smaller h -> bigger size -> (smaller flux) brighter L
-    Lstars = Lstars * lf_h/h * lf_h/h 
-    zs = [0.1]
-    flim = 6e-18 # really small number in ergs/s/cm^-2 this is less than 1-sigma 
+    Lstars = larray * rlf_h/h * rlf_h/h 
 
     cosmo = get_cosmology(h = h)
-    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, lf_h=h, rseed=rseed)
+    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, 0.0, 0.6, lf_h=h, rseed=rseed)
  
     return lassigner
 

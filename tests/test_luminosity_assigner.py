@@ -16,24 +16,26 @@ from simcat.luminosity_assigner import LuminosityAssigner
 from simcat.universe import get_luminosity_assigner, get_luminosity_assigner_oii
 
 
-@pytest.fixture(scope="module", params=["oii", "lae"])
-def lassigner(request):
+#@pytest.fixture(scope="module", params=["oii", "lae"])
+def return_lassigner(request):
     """ Fixture to allow looping over LF functions """
-    if request.param == "oii": 
+    if request == "oii": 
         return get_luminosity_assigner_oii()
-    else:
+    elif request == "lae":
         return get_luminosity_assigner()
+    else:
+        raise Exception("Unrecognized LF type")
 
-
-
-@pytest.mark.parametrize("z", [0.05, 0.5, 2.5, 3.5])
-def test_number_density(z, lassigner):
+@pytest.mark.parametrize("z, lfname", [(1.5, "lae"), (2.5, "lae"), (3.5, "lae"),
+                                       (0.05, "oii"), (0.25, "oii"), (0.5, "oii")])
+def test_number_density(z, lfname):
     """ 
     Test the function that returns the number density.
     Compare to reference where Lmax = 1000*Lmin and
     the number of Lbins is 200000. Also tests the
     number of z-bins in the number density interpolation"""
 
+    lassigner = return_lassigner(lfname) 
     lmin = lassigner.return_lmin_at_z(z)
     lmax = 2.0*lassigner.return_lmax_at_z(z) # larger Lmax than used in lassigner
 
@@ -50,21 +52,26 @@ def test_number_density(z, lassigner):
     assert abs(n_per_mpc_interp/n_per_mpc_ref - 1.0) < 0.01
 
 
-@pytest.mark.parametrize("z", [0.05, 0.5, 2.5, 3.5])
-def test_luminosities(z, lassigner, plot = False):
+
+@pytest.mark.parametrize("z, lfname", [(1.5, "lae"), (2.5, "lae"), (3.5, "lae"),
+                                       (0.05, "oii"), (0.25, "oii"), (0.5, "oii")])
+def test_luminosities(z, lfname, plot = False):
     """ Test luminosity assignment - at fixed z. """
 
+    lassigner = return_lassigner(lfname) 
     lmin = lassigner.return_lmin_at_z(z)
     lmax = lassigner.return_lmax_at_z(z) 
  
     # assign luminosities and measure resultant LF
     zs = z*ones(1000000)
     ls = lassigner.random_ls(zs)
+
+    print(ls)
   
     # generate luminosity bins
     nsub = 20 
     nlbins = 100
-    log_lbins = linspace(log10(lmin), log10(lmax), nlbins)
+    log_lbins = linspace(log10(1.05*lmin), log10(lmax), nlbins)
     log_lbins_for_int = linspace(log10(lmin), log10(lmax), (nlbins - 1)*nsub) 
     log_bin_cens = 0.5*(power(10, log_lbins[1:]) + power(10, log_lbins[:-1]))
     lbsize = power(10, log_lbins[1:]) - power(10, log_lbins[:-1])
@@ -78,7 +85,6 @@ def test_luminosities(z, lassigner, plot = False):
  
     print(lf)
 
-
     # get model LF for this redshift integrate within
     # bins to get better accuracy
     lfmod = lassigner.return_lf_at_z(z, normed=True)
@@ -88,8 +94,8 @@ def test_luminosities(z, lassigner, plot = False):
     lfmod_vals /= max(lfmod_vals)
 
     if plot:
-        log_lf_err_low = [log10(x) - log10(x -y) for x, y in zip(lf, 20.0*lf_err)]
-        log_lf_err_high = [log10(x + y) - log10(x) for x, y in zip(lf, 20.0*lf_err)]
+        log_lf_err_low = [log10(x) - log10(x -y) for x, y in zip(lf, 10.0*lf_err)]
+        log_lf_err_high = [log10(x + y) - log10(x) for x, y in zip(lf, 10.0*lf_err)]
         plt.errorbar(log10(log_bin_cens), log10(lf), yerr=[log_lf_err_low, log_lf_err_high])
         plt.plot(log10(log_bin_cens), log10(lfmod_vals), 'r-')
         plt.show()
@@ -102,9 +108,9 @@ def test_luminosities(z, lassigner, plot = False):
     print("Which are bigger than 20* the error:")
     print(diff > 20.0*lf_err)
 
-    # ensure all bins with 20-sigma 
+    # ensure all bins with 5-sigma 
     assert all(diff < 20.0*lf_err)
 
 
-#test_luminosities(3.5, get_luminosity_assigner(), plot=True)
-#test_luminosities(0.6, get_luminosity_assigner_oii(), plot=True)
+#test_luminosities(2.5, "lae", plot=True)
+test_luminosities(0.05, "oii", plot=True)

@@ -1,13 +1,15 @@
 from __future__ import (absolute_import, print_function)
 from scipy.integrate import quad
 from scipy.interpolate import interp1d
-from numpy import linspace, power, exp, log10, trapz, array, digitize, cumsum, pi, array, insert
+from numpy import (seterr, linspace, power, exp, log10, trapz, array, digitize, 
+                   cumsum, pi, array, insert, arange)
 import numpy.random as rand
 from astropy.table import Table
 
 def schechter_factory(Lstar, alpha, phi_star):
     """ Return a function that evaluates a Schecter function"""
     def schec(L):
+        #print(phi_star, Lstar, alpha)
         phi_L = phi_star*power(L/Lstar, alpha)*exp(-1.0*L/Lstar)
         return phi_L
 
@@ -38,20 +40,23 @@ class LuminosityAssigner():
     cosmo : float
        a cosmology with which to compute the 
        Lmins from flim
+    zmin, zmax : float
+       the range over which a LF is valid
     lf_h : float
        the H/100 of the cosmology appropriate for the
        luminosity function (only passed to store here, not
        used in class)
-    NZBINS : int (optional)
-       number of n-bins to evaluate the luminosity function at
-       between 0.001<z<4.0  (default 2000; tested 1% accuracy)
+    zbinsize : float (optional)
+        The size of the gaps between the z-bins
+        (default 0.002; tested 1% accuracy)
     NLBINS : int (optional)
        number of luminosity bins to integrate LF, between Lmin
        and Lmax (default 2000; tested to 1% accuracy)
     """
 
-    def __init__(self, Lstars, alphas, phi_stars, zs, flim, cosmo, lf_h=1.0, 
-                 det_frac_v_z = None, rseed=None, NZBINS=2000, NLBINS=2000):
+    def __init__(self, Lstars, alphas, phi_stars, zs, flim, cosmo, zmin, zmax,
+                 lf_h=1.0, det_frac_v_z = None, rseed=None, zbinsize=0.002, 
+                 NLBINS=2000):
 
         if len(Lstars) != len(alphas) or len(zs) != len(alphas):
             raise ValueError("Lstar, alpha or zs are not all of the same length")
@@ -62,7 +67,10 @@ class LuminosityAssigner():
         self.flim = flim
         self.cosmo = cosmo 
         self.nzs = len(self.zs)
-        self.zbins = linspace(0.001, 4.0, NZBINS)
+        self.zmin = zmin
+        self.zmax = zmax
+        self.zbins = arange(zmin, zmax, zbinsize)
+        self.zbins = arange(zmin, zmax, zbinsize)
         self.zbin_cens = 0.5*(self.zbins[:-1] + self.zbins[1:])
         self.fourpi = 4.0*pi
         self.NLBINS = NLBINS
@@ -108,11 +116,14 @@ class LuminosityAssigner():
             clf = cumsum(trapzs)
             clf = array(clf)/max(clf)
 
+            #print(z)
             #print(lbins)
             #print(clf)
-            #lbins_lin = linspace(Lmin, Lmax, self.NLBINS)
-            #clf_lin = cumsum(lf(lbins_lin))
-            #clf_lin = array(clf_lin)/max(clf_lin)
+
+            # linear only works with lots of bins
+            # lbins_lin = linspace(Lmin, Lmax, self.NLBINS)
+            # clf_lin = cumsum(lf(lbins_lin))
+            # clf_lin = array(clf_lin)/max(clf_lin)
 
             #plt.loglog(lbins, clf, marker="*") 
             #plt.loglog(lbins_lin, clf_lin, marker=".")
@@ -151,6 +162,9 @@ class LuminosityAssigner():
         thisLstar = self.Lstars_func(zin)
         thisAlpha = self.alphas_func(zin)
         Lmin = self.return_lmin_at_z(zin)
+
+        if zin < self.zmin or zin > self.zmax:
+            raise Exception("Redshift {:f} out of valid range for LF {:f}<z<{:f}".format(zin, self.zmin, self.zmax))
 
         if normed: 
             sf = schechter_factory(thisLstar, thisAlpha, 1.0)
@@ -273,7 +287,7 @@ class LuminosityAssigner():
         indices = digitize(zs, bins=self.zbins)
 
         # now assign galaxies in each z slice a luminosity
-        print(len(range(1, len(self.zbins))), len(self.iclfs))
+        # print(len(range(1, len(self.zbins))), len(self.iclfs))
 
         for index in range(1, len(self.zbins) - 1):
             mask = (indices == index)
