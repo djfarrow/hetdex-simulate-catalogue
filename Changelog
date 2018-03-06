@@ -1,3 +1,16 @@
+2018-03-06 Daniel Farrow <dfarrow@mpe.mpg.de>
+
+    * modified:   scripts/compute_detected_fraction.py: Add possibility
+                  to rescale SNR
+    * modified:   scripts/generate_n_v_r_file.py: Just filename I think
+    * modified:   simcat/generate_snrs_from_flim_curve.py: Add option to add
+                  noise 
+    * modified:   simcat/luminosity_assigner.py: Add zmin and zmax, move
+                  to specifying z-bin size not NZBINS
+    * modified:   simcat/universe.py: Pass zmin and zmax. Gronwall LFs
+    * modified: tests/test_luminosity_assigner.py: Test different z-range for
+                LAE & OII
+						
 2018-01-29 Daniel Farrow <dfarrow@mpe.mpg.de>
 
       * modified:   simcat/prepare_lognormal_cats.py: Cast seed to int. Don't
