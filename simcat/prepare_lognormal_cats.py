@@ -84,9 +84,12 @@ def prepare_lognormal_catalogue(args = None):
     line = conf.get('Simulation', 'line')
     if line == "LAE":
         lambda_ = 1215.67
-        lassigner = get_luminosity_assigner(h=h, rseed=opts.seed)
+        ew = get_ew_assigner("lae_gr17") 
+        lassigner = get_luminosity_assigner(h=h, rseed=opts.seed, ew_assigner=ew)
     elif line == "OII":
         lambda_ = 3727.3
+        ew = get_ew_assigner("oii_ci13")
+        # Don't pass EW assigner to OII code, so we don't correct for ew<20A
         lassigner = get_luminosity_assigner_oii(h=h, rseed=opts.seed)
     elif line == "CIII":
         lambda_ = 1908.734 # from SDSS folk

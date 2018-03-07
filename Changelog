@@ -1,3 +1,19 @@
+2018-03-07 Daniel Farrow <dfarrow@mpe.mpg.de>
+
+    * modified:   scripts/generate_n_v_r_file.py: Correct for EW<20 when
+                  producing n for LAE cats
+    * modified:   simcat/luminosity_assigner.py: Add correction for EW<20
+    * modified:   simcat/prepare_lognormal_cats.py: Generate EW assigner 
+                  and pass to luminosity assigner (EWs not yet added though)
+    * modified:   simcat/universe.py: Returns EW assigners 
+    * modified:   tests/test_luminosity_assigner.py: Test luminosity functions
+                  correctly boosted by EW assigners.
+
+2018-03-06 Daniel Farrow <dfarrow@mpe.mpg.de>
+    
+    * new file:   simcat/equivalent_width.py: Add EWs to emission lines
+    * new file:   tests/test_equivalent_width.py: Test the above
+
 2018-03-06 Daniel Farrow <dfarrow@mpe.mpg.de>
 
     * modified:   scripts/compute_detected_fraction.py: Add possibility

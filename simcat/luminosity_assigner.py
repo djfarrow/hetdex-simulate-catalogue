@@ -49,6 +49,9 @@ class LuminosityAssigner():
     zbinsize : float (optional)
         The size of the gaps between the z-bins
         (default 0.002; tested 1% accuracy)
+    ew_assigner : simcat.equivalent_width:EquivalentWidthAssigner
+        If passed, increase the predicted n-density values to 
+        account for LAEs with EW<20
     NLBINS : int (optional)
        number of luminosity bins to integrate LF, between Lmin
        and Lmax (default 2000; tested to 1% accuracy)
@@ -56,7 +59,7 @@ class LuminosityAssigner():
 
     def __init__(self, Lstars, alphas, phi_stars, zs, flim, cosmo, zmin, zmax,
                  lf_h=1.0, det_frac_v_z = None, rseed=None, zbinsize=0.002, 
-                 NLBINS=2000):
+                 ew_assigner=None, NLBINS=2000):
 
         if len(Lstars) != len(alphas) or len(zs) != len(alphas):
             raise ValueError("Lstar, alpha or zs are not all of the same length")
@@ -74,6 +77,7 @@ class LuminosityAssigner():
         self.zbin_cens = 0.5*(self.zbins[:-1] + self.zbins[1:])
         self.fourpi = 4.0*pi
         self.NLBINS = NLBINS
+        self.ew_assigner = ew_assigner
 
         # Seed the random number generator
         rand.seed(seed=rseed) 
@@ -236,6 +240,9 @@ class LuminosityAssigner():
         lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.NLBINS))
         lfmod_unnorm = self.return_lf_at_z(zin, normed=False)
         n_per_mpc = trapz(lfmod_unnorm(lbins), x=lbins/self.Lstars_func(zin))        
+
+        if self.ew_assigner:
+            n_per_mpc *= self.ew_assigner.classification_correction(zin)
 
         return n_per_mpc
 

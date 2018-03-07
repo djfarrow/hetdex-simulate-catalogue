@@ -6,6 +6,7 @@ across multiple simulation scripts
 from numpy import array, power
 from astropy.cosmology import FlatLambdaCDM
 from luminosity_assigner import LuminosityAssigner
+from simcat.equivalent_width import EquivalentWidthAssigner
 
 def get_cosmology(h=0.67):
     """
@@ -34,7 +35,7 @@ def get_cosmology(h=0.67):
     return _flc
 
 
-def get_luminosity_assigner(h=0.7, case="gronwall17", rseed=None):
+def get_luminosity_assigner(h=0.7, case="gronwall17", ew_assigner=None, rseed=None):
     """
     Return the luminosity assigner class. Scale
     luminosity function by h
@@ -46,6 +47,9 @@ def get_luminosity_assigner(h=0.7, case="gronwall17", rseed=None):
     rseed : int (optional)
         seed for the random 
         number generator
+    ew_assigner : simcat.equivalent_width:EquivalentWidthAssigner
+        If passed, increase the predicted n-density values to 
+        account for LAEs with EW<20
     """
 
     cosmo = get_cosmology(h = h)
@@ -80,7 +84,8 @@ def get_luminosity_assigner(h=0.7, case="gronwall17", rseed=None):
     # smaller h -> bigger size -> (smaller flux) brighter L
     Lstars = larray * rlf_h/h * rlf_h/h 
 
-    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, 1.5, 3.6, lf_h=h, rseed=rseed)
+    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, 1.5, 3.6, lf_h=h, 
+                                    ew_assigner=ew_assigner, rseed=rseed)
  
     return lassigner
 
@@ -126,7 +131,29 @@ def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
 
 
 
+def get_ew_assigner(case):
+    """
+    Return a equivalent width
+    assigner for different specified cases
 
+    Parameters
+    ----------
+    case : str
+        the type of EW assigner you want
+    
+    """
+
+    if case == "lae_gr17":
+        zs = [2.1, 3.1]
+        w0s = [50, 100] 
+    elif case == "oii_ci13":
+        zs = [0.1, 0.26, 0.39, 0.51]
+        w0s = [8, 11.5, 16.6, 21.5] 
+    else:
+        raise Exception("EW assigner choice not supported!")
+ 
+
+    return EquivalentWidthAssigner(zs, w0s) 
 
 
 

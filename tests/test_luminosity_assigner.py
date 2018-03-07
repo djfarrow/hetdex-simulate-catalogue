@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 from numpy import histogram, log10, linspace, ones, array, power, trapz, sqrt, sum
 import numpy.random as rand
 from simcat.luminosity_assigner import LuminosityAssigner
-from simcat.universe import get_luminosity_assigner, get_luminosity_assigner_oii
+from simcat.universe import get_luminosity_assigner, get_luminosity_assigner_oii, get_ew_assigner
 
 
 #@pytest.fixture(scope="module", params=["oii", "lae"])
@@ -57,7 +57,7 @@ def test_number_density(z, lfname):
                                        (0.05, "oii"), (0.25, "oii"), (0.5, "oii")])
 def test_luminosities(z, lfname, plot = False):
     """ Test luminosity assignment - at fixed z. """
-
+ 
     lassigner = return_lassigner(lfname) 
     lmin = lassigner.return_lmin_at_z(z)
     lmax = lassigner.return_lmax_at_z(z) 
@@ -112,5 +112,24 @@ def test_luminosities(z, lfname, plot = False):
     assert all(diff < 20.0*lf_err)
 
 
+# The expected answers here are the expected n-density
+# increase according to Leung+ 2016
+@pytest.mark.parametrize("z, ans", [(2.1, 1.49), (3.1, 1.22)])
+def test_lf_ew_interface(z, ans):
+    """
+    Test that passing an EquivalentWidthAssigner
+    to the LuminosityAssigner results in number density
+    increase due to correcting for LAEs with EW<20 that
+    did not appear in the LFs
+    """
+    la_plus_ew = get_luminosity_assigner(ew_assigner=get_ew_assigner("lae_gr16"))    
+    la = get_luminosity_assigner()
+
+    n = la.n_with_completeness(z)
+    n_plus_ew_corr = la_plus_ew.n_with_completeness(z)
+  
+    assert abs(n_plus_ew_corr/n - ans) < 0.01
+
+
 #test_luminosities(2.5, "lae", plot=True)
-test_luminosities(0.05, "oii", plot=True)
+#test_luminosities(0.05, "oii", plot=True)
