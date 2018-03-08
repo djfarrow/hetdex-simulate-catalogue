@@ -1,3 +1,13 @@
+2018-03-08 Daniel Farrow <dfarrow@mpe.mpg.de>
+
+    * new file:   simcat/continuum_gen.py: File to generate continuum 
+                  specta and magnitudes 
+    * new file:   simcat/madau.py: Code adapted from Andrew Leung
+                  to carried out by Madau 1995 to apply
+		  extinction from IGM along the LOS
+    * new file:   tests/test_continuum_gen.py: Tests for the above
+
+
 2018-03-07 Daniel Farrow <dfarrow@mpe.mpg.de>
 
     * modified:   scripts/generate_n_v_r_file.py: Correct for EW<20 when
