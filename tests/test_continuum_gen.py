@@ -9,11 +9,34 @@ AUTHORS: Daniel Farrow 2017 (MPE)
 from __future__ import absolute_import
 
 import pytest 
+import py
+import os
 import time
 import matplotlib.pyplot as plt
 from numpy import arange, log10, power, array
-from simcat.continuum_gen import generate_matrix_of_spectra
+from simcat.continuum_gen import generate_matrix_of_spectra, Filter, ContinuumGenerator
 from simcat.madau import mktaueff_array, mktaueff
+
+@pytest.fixture
+def datadir():
+    """ Return a py.path.local object for the test data directory"""
+    return py.path.local(os.path.dirname(__file__)).join('data')
+
+@pytest.fixture
+def r_filter_file(datadir):
+    return datadir.join("Sloan_r.txt").strpath
+
+@pytest.fixture
+def z_filter_file(datadir):
+    return datadir.join("Sloan_z.txt").strpath
+
+@pytest.fixture
+def qe_file(datadir):
+    return datadir.join("QE_mosaic.dat").strpath
+
+@pytest.fixture
+def tophat_test_file(datadir):
+    return datadir.join("tophat_test.txt").strpath
 
 @pytest.mark.parametrize("f_el_nu", [1e-6, 1e-5, 1e-4])
 # Gradient range set by 3-sigma largest and smallest expected r - z colours
@@ -47,7 +70,75 @@ def test_generate_matrix_of_spectra(m, f_el_nu, ax=None, label=None):
     if ax:
         ax.plot(wls, 1e6*continua[0,:], label=label)
 
+def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
+    """
+    Test continuum gen code runs
+    """
 
+    elfluxes = [3e-17, 2e-16, 1e-15]    
+    ews = [22.0, 18.0, 34.0]
+    zs = [1.8, 2.4, 3.2]
+    lambda_els = [3700.5, 4200.2, 5320.1]
+
+    filter_r = Filter(r_filter_file, qe_file, 6292.0) 
+    filter_z = Filter(z_filter_file, qe_file, 9400.0)
+
+    c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z) 
+    fnus, spectra, lambda_ = c_gen.generate_mags(["r", "z"], elfluxes, ews, 
+                                                 lambda_els, zs, return_spectra=True)
+
+
+    print(fnus)
+
+    if plot:
+        plt.plot(lambda_, spectra[0,:], 'k-')
+        plt.plot(lambda_, spectra[1,:], 'r--')
+        plt.plot(lambda_, spectra[2,:], 'g:')
+        plt.show()
+
+
+def test_emission_line_addition(r_filter_file, z_filter_file, qe_file, tophat_test_file):
+    """
+    Test adding emission lines changes the flux in the 
+    bands in the expected way
+    """
+
+    # Load in filters
+    filter_r = Filter(r_filter_file, qe_file, 6292.0) 
+    filter_z = Filter(z_filter_file, qe_file, 9400.0)
+    filter_tophat = Filter(tophat_test_file, tophat_test_file, 4100.0)
+    filter_tophat_qe = Filter(tophat_test_file, qe_file, 4100.0)
+
+    # Wavelengths in, out and on the edge of the tophat filter
+    lambda_els = [0.5*(filter_tophat.lmin + filter_tophat.lmax), 
+                  filter_tophat.lmax + 100.0, 
+                  filter_tophat.lmax]
+
+    # Load up the generator with the desired bands
+    c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z)
+    bands = ["tophat", "tophat_qe"]
+    c_gen.filter_dict["tophat"] = filter_tophat 
+    c_gen.filter_dict["tophat_qe"] = filter_tophat_qe
+
+    # Compute the fluxes
+    elfluxes_in = [2.0, 2.0, 2.0]
+    fluxes_out = c_gen.compute_el_fluxes_in_bands(lambda_els, elfluxes_in, bands)
+    print(fluxes_out)
+    fluxes_out_qe = fluxes_out["tophat_qe"]
+    fluxes_out = fluxes_out["tophat"]
+
+
+    # Flux inside tophat should equal flux in
+    assert abs(fluxes_out[0] - elfluxes_in[0]) < 0.01
+
+    # Flux outside tophat filter should be zero
+    assert abs(fluxes_out[1] ) < 0.01
+
+    # Flux on edge should be about half of flux in (inaccuracy from filter interp.)
+    assert  abs(fluxes_out[2] - 0.5*elfluxes_in[2]) < 0.02
+ 
+    # Ensure the QE addition does something
+    assert ((fluxes_out_qe[0] > 0.0) and (fluxes_out_qe[0] < fluxes_out[0]))
 
 def test_madau(plot=False):
     """
@@ -84,7 +175,8 @@ def test_madau(plot=False):
 
 
 
-
+test_continuum_gen("tests/data/Sloan_r.txt", "tests/data/Sloan_z.txt", 
+                   "tests/data/QE_mosaic.dat", plot=True)
 #test_madau(plot = False)
 #plt.figure()
 #ax = plt.gca()

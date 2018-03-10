@@ -1,3 +1,22 @@
+2018-03-10 Daniel Farrow
+
+    * new file:   simcat/__init__.py: Turn simcat into module
+    * modified:   simcat/continuum_gen.py: Added emission lines,
+                  fixed lmin bug in Filter class
+    * modified:   tests/test_continuum_gen.py: Tests for new emission line
+                   addition
+
+Test data from Andrew Leung (originall from AIP?)
+    * new file:   tests/data/QE_mosaic.dat
+    * new file:   tests/data/STUFF_FROM_ANDREW_LEUNG
+    * new file:   tests/data/Sloan_g.txt
+    * new file:   tests/data/Sloan_i.txt
+    * new file:   tests/data/Sloan_r.txt
+    * new file:   tests/data/Sloan_u.txt
+    * new file:   tests/data/Sloan_z.txt
+    * new file:   tests/data/tophat_test.txt
+
+
 2018-03-08 Daniel Farrow <dfarrow@mpe.mpg.de>
 
     * new file:   simcat/continuum_gen.py: File to generate continuum 
