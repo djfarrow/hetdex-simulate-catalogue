@@ -1,3 +1,11 @@
+2018-03-11 Daniel Farrow
+
+    * modified:   scripts/generate_n_v_r_file.py: Change filename
+    * modified:   simcat/continuum_gen.py: Fixed units issue (forgot to
+                  convert to flambda)
+    * modified:   tests/test_continuum_gen.py: Convert plot to micro
+                  janskys
+
 2018-03-10 Daniel Farrow
 
     * new file:   simcat/__init__.py: Turn simcat into module

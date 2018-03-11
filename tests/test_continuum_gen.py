@@ -88,9 +88,11 @@ def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
                                                  lambda_els, zs, return_spectra=True)
 
 
-    print(fnus)
+    print("Flux in ergs (10^-29 micro-Janskys):", fnus)
 
-    if plot:
+    if plot: 
+        erg_to_micro_jansky = 1e29
+        spectra *= erg_to_micro_jansky
         plt.plot(lambda_, spectra[0,:], 'k-')
         plt.plot(lambda_, spectra[1,:], 'r--')
         plt.plot(lambda_, spectra[2,:], 'g:')

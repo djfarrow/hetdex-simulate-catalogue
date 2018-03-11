@@ -175,7 +175,7 @@ class ContinuumGenerator(object):
         bands : iteratable
             magnitude bands to return
         elflux : float
-            emission line flux (noise free?)
+            emission line flux in erg/s/cm^2 (noise free)
         ew : float
             Equivalent width in Angstrom (noise free)
         lambda_el : float
@@ -183,6 +183,14 @@ class ContinuumGenerator(object):
         return_spectra : bool (optional)
             if True return matrix of spectra and an array of the
             wavelengths as well as magnitudes (default: False)
+
+        Returns
+        -------
+        band_averaged_fnu : dict
+            for each band fnu in ergs/s/cm^-2/Hz
+        continua_fnu : array
+            a 2D array where every row is 
+            fnu in [erg/s/cm^2/Hz]
         """
         elflux = array(elflux)
         ew = array(ew)
@@ -190,9 +198,9 @@ class ContinuumGenerator(object):
         zs = array(zs)
 
         # Continuum flux density at EL in per wavelength units
-        f_el_lamda = elflux/ew
+        f_el_lamda = elflux/ew    #[erg/s/cm^2/A]
 
-        # Consider f_nu dnu = f_lambda dlambda
+        # Consider f_nu dnu = f_lambda dlambda [ergs/s/cm^2/Hz]
         f_el_nu = f_el_lamda * lambda_el * lambda_el / const.c.to('angstrom/s').value
 
         # wavelength difference between z and r in log-space
@@ -210,16 +218,22 @@ class ContinuumGenerator(object):
         # them in a matrix where every row is a different spectra
         wls = arange(3500, 11000, wl_bin_size)
 
-        # 1 erg reference spectrum converted to f_lambda and ergs/s/A/cm^-2
+        # 1 erg reference spectrum converted to f_lambda and ergs/s/cm^-2/A
         # Use this to compute the band averaged continuum, corrected by Madau+ 1995
         ref_spectrum = (const.c.to('angstrom/s').value/(wls*wls))*ones(len(wls))
         ref_matrix = tile(ref_spectrum, (len(zs), 1))
 
-        # Generate power law continua
+        # Generate power law continua [erg/s/cm^2/Hz]
         continua = generate_matrix_of_spectra(m, b, wls)
+
+        # Continua in flambda [erg/s/cm^2/A]
+        wl2_matrix = tile(multiply(wls,wls), (len(zs), 1))    
+        continua = const.c.to('angstrom/s').value*divide(continua, wl2_matrix)
 
         # IGM absorption
         taueff_matrix = mktaueff_array(wls,zs)
+
+        # Continua in flambda
         continua = multiply(continua, exp(-1*taueff_matrix))
         ref_matrix = multiply(ref_matrix, exp(-1*taueff_matrix))
 
@@ -229,15 +243,17 @@ class ContinuumGenerator(object):
         band_averaged_fnu = {}
         mags = {}
 
-        # ONLY WORKS FOR FIRST EL !!!
         if self.other_els:
             for wl_el_cen, rel_strength in zip(self.other_els, self.rel_strengths):
                 other_el_dict = self.compute_el_fluxes_in_bands(wl_el_cen*(1.0 + zs), self.rel_strengths*elflux, bands)
 
-            # Add emission line flux to continuum
-            for band in bands:
-                flamda_sums[band] = other_el_dict[band]
- 
+                # Add emission line flux to continuum
+                for band in bands:
+                    if band in flamda_sums:
+                        flamda_sums[band] += other_el_dict[band]
+                    else: 
+                        flamda_sums[band] = other_el_dict[band]
+
         # Now apply the bandpasses and compute the flux
         for band in bands:
             filter_ = self.filter_dict[band]
@@ -258,7 +274,9 @@ class ContinuumGenerator(object):
             band_averaged_fnu[band] = divide(flambda_sums[band], (wl_bin_size*sum(reference_plus_trans_band)))
                             
         if return_spectra:
-            return band_averaged_fnu, continua, wls
+
+            continua_fnu = multiply(continua, wl2_matrix)/const.c.to('angstrom/s').value
+            return band_averaged_fnu, continua_fnu, wls
         else:
             return band_averaged_fnu
 
@@ -283,7 +301,7 @@ class ContinuumGenerator(object):
         ------
         band_fluxes : dict 
             dictionary of arrays of integrated fluxes in 
-            each band
+            each band 
 
         """
 
