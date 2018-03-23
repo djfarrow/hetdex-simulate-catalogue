@@ -1,3 +1,10 @@
+2018-03-23 Daniel Farrow
+
+    * modified:   simcat/prepare_random_cats.py: Now can be called
+                  as a library
+    * new file:   simcat/randoms_from_senscube.py: Generate
+                  randoms from Karl's file
+
 2018-03-10 Daniel Farrow
 
     * new file:   simcat/__init__.py: Turn simcat into module
