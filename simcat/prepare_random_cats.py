@@ -159,6 +159,7 @@ def main(args=None):
         upper = min(ssize*(n + 1), ntot)
         process_catalogue(table, lower, upper, zmin, zmax, cosmo, args, flux_limits, n)
 
-main()
+if __name__ == "__main__":
+    main()
 
     

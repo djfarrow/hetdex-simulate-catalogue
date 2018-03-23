@@ -11,8 +11,6 @@
     * tests/data/tophat_test.txt
     * tests/test_continuum_gen.py
 
-
-
 2018-03-11 Daniel Farrow
 
     * modified:   scripts/generate_n_v_r_file.py: Change filename
@@ -20,6 +18,10 @@
                   convert to flambda)
     * modified:   tests/test_continuum_gen.py: Convert plot to micro
                   janskys
+    * modified:   simcat/prepare_random_cats.py: Now can be called
+                  as a library
+    * new file:   simcat/randoms_from_senscube.py: Generate
+                  randoms from Karl's file
 
 2018-03-10 Daniel Farrow
 
