@@ -1,3 +1,18 @@
+2018-03-23 Daniel Farrow
+
+    * modified: scripts/generate_n_v_r_file.py: Add ends
+                to prevent interpolation issues near edge
+    * modified: simcat/continuum_gen.py: Split catalogue up into
+               smaller bits
+    * simcat/prepare_lognormal_cats.py: Add option to add
+                                        EWs to the data                                        
+
+    Fixed test data to account for filter rescale
+    * tests/data/tophat_test.txt
+    * tests/test_continuum_gen.py
+
+
+
 2018-03-11 Daniel Farrow
 
     * modified:   scripts/generate_n_v_r_file.py: Change filename

@@ -14,16 +14,19 @@ from __future__ import absolute_import
 
 import argparse
 import ConfigParser
-from numpy import array, pi, arange, linspace, sqrt, cos, deg2rad
+import numpy.random as nr
+from numpy import array, pi, arange, linspace, sqrt, cos, deg2rad, multiply, divide
 from scipy.interpolate import interp1d
 from astropy.table import Table
+from astropy import constants as const
 from simcat.rotate import do_rotation
 from simcat.redshift_space import add_observed_redshift 
-from simcat.universe import get_cosmology, get_luminosity_assigner, get_luminosity_assigner_oii
-#from simhetdex.misc.universe import get_cosmology, get_luminosity_assigner
-#from simcat.universe import get_luminosity_assigner_oii
+from simcat.universe import (get_cosmology, get_luminosity_assigner, 
+                             get_luminosity_assigner_oii, get_ew_assigner)
 from simcat.mangle import apply_mangle_mask
 from simcat.generate_snrs_from_flim_curve import read_flim_file, generate_snr_values
+from simcat.continuum_gen import Filter, ContinuumGenerator
+from simcat.imaging import ImagingSurvey 
 
 def produce_r_to_z_spline(cosmo, zmin=0.0, zmax=6.0):
 
@@ -73,30 +76,50 @@ def prepare_lognormal_catalogue(args = None):
     parser.add_argument('--seed', default=None, help="Seed for RNG", type=int)
     parser.add_argument('--mangled_fn', default=None, help="Output masked file to the specified filename (default: None)", type=str)
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
+    parser.add_argument('--add-ew', action='store_true', help="Add equivalent width to the data")
     opts = parser.parse_args(args=args)
     
     # read config file 
     conf = ConfigParser.ConfigParser()
     conf.read(opts.config_file)
 
+    # set up code to generate continuum values
+    if opts.add_ew: 
+        filter_g = Filter(conf.get("Filters", "g"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "g_lambda_eff"))   
+        filter_r = Filter(conf.get("Filters", "r"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "r_lambda_eff"))  
+        filter_z = Filter(conf.get("Filters", "z"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "z_lambda_eff"))  
+
+    # Set up imaging survey to add realistic noise
+    im_survey = ImagingSurvey()
+
     # work out wavelength and select luminosity function based on line 
     h = 1.0 # everything in h=1 units
     line = conf.get('Simulation', 'line')
     if line == "LAE":
         lambda_ = 1215.67
-        ew = get_ew_assigner("lae_gr17") 
-        lassigner = get_luminosity_assigner(h=h, rseed=opts.seed, ew_assigner=ew)
+        ew = get_ew_assigner("lae_gr17")
+        if opts.add_ew:
+            c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z) # Leung 2016 HPS numbers
+            lassigner = get_luminosity_assigner(h=h, rseed=opts.seed, ew_assigner=ew)
+        else:
+            lassigner = get_luminosity_assigner(h=h, rseed=opts.seed)
     elif line == "OII":
         lambda_ = 3727.3
         ew = get_ew_assigner("oii_ci13")
+
         # Don't pass EW assigner to OII code, so we don't correct for ew<20A
         lassigner = get_luminosity_assigner_oii(h=h, rseed=opts.seed)
+
+        if opts.add_ew:
+             c_gen = ContinuumGenerator(0.53, 0.28, filter_r, filter_z) # Leung 2016 HPS numbers
+
     elif line == "CIII":
         lambda_ = 1908.734 # from SDSS folk
         raise Exception("Not supported yet!")
     else:
         raise Exception("Unrecognized option!")
-   
+
+
     cosmo = get_cosmology(h=h)
 
     # read input
@@ -186,9 +209,36 @@ def prepare_lognormal_catalogue(args = None):
     print("Generating SNR values")
     flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits')) 
     table["SNR"], table["SNR_OBS"], table["FLUX_OBS"] = generate_snr_values(flux_limits, table["z"], table["flux"])
-     
-    table.write(opts.outname)
 
+    # Add equivalent widths if requested
+    if opts.add_ew:
+
+        # Add g-filter
+        c_gen.filter_dict["g"] = filter_g
+ 
+        # It sort of pains me to do this, but it speed up the code lots
+        table = table[table["SNR_OBS"] > 5.0]
+
+        print("Generating equivalent widths")
+        table["EW_TRUE"] = ew.gen_ews(table["z"]) 
+
+
+        print("Generating continuum fluxes!")
+        fluxes = c_gen.generate_fluxes(["g", "r", "z"], table["flux"], table["EW_TRUE"],
+                                       multiply(table["lambda"], (1.0 + table["z"])), table["z"], nsubs=20)    
+
+        table["g_fnu"] = fluxes["g"]
+
+        # Add realistic noise XXX seed the RNG somehow!
+        table["g_fnu_obs"] = table["g_fnu"] + multiply(im_survey.return_flux_error("g", table["ra"], table["dec"]), 
+                                                       nr.normal(size=len(table["ra"])))
+
+        table["rz_fnu_ratio"] = fluxes["r"]/fluxes["z"]
+        # XXX check this is the redshift to use
+        g_flambda = table["g_fnu_obs"]*const.c.to('angstrom/s').value/multiply(table["lambda"]*(1.0 + table["z"]), table["lambda"]*(1.0 + table["z"])) 
+        table["EW_OBS"] = divide(table["FLUX_OBS"], g_flambda)
+
+    table.write(opts.outname)
 
 if __name__ == '__main__':
     prepare_lognormal_catalogue()

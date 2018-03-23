@@ -395,13 +395,14 @@ class LuminosityAssigner():
 
         if any(ratios > 1.01):
 
-            print(self.n_with_completeness(0.05))
-            print(self.n_function(0.05))
-            print(self.return_n_at_z(0.05))
+            #print(self.n_with_completeness(0.05))
+            #print(self.n_function(0.05))
+            #print(self.return_n_at_z(0.05))
 
             print("Maximum required density: {:f}".format(max(ntargets)))
             print("Maximum density in sim: {:f}".format(max(nsim)))
             print(max(ratios))
+            print(zs[ratios > 1.01])
             raise Exception("Density of objects in input simulation not high enough!") 
 
         # randomly remove objects to hit target density

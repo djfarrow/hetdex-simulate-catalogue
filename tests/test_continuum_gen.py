@@ -13,7 +13,8 @@ import py
 import os
 import time
 import matplotlib.pyplot as plt
-from numpy import arange, log10, power, array
+from numpy.random import uniform
+from numpy import arange, log10, power, array, ones, zeros
 from simcat.continuum_gen import generate_matrix_of_spectra, Filter, ContinuumGenerator
 from simcat.madau import mktaueff_array, mktaueff
 
@@ -37,6 +38,11 @@ def qe_file(datadir):
 @pytest.fixture
 def tophat_test_file(datadir):
     return datadir.join("tophat_test.txt").strpath
+
+@pytest.fixture
+def tophat_qe_test_file(datadir):
+    return datadir.join("tophat_qe.txt").strpath
+
 
 @pytest.mark.parametrize("f_el_nu", [1e-6, 1e-5, 1e-4])
 # Gradient range set by 3-sigma largest and smallest expected r - z colours
@@ -84,7 +90,7 @@ def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
     filter_z = Filter(z_filter_file, qe_file, 9400.0)
 
     c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z) 
-    fnus, spectra, lambda_ = c_gen.generate_mags(["r", "z"], elfluxes, ews, 
+    fnus, spectra, lambda_ = c_gen.generate_fluxes(["r", "z"], elfluxes, ews, 
                                                  lambda_els, zs, return_spectra=True)
 
 
@@ -99,7 +105,8 @@ def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
         plt.show()
 
 
-def test_emission_line_addition(r_filter_file, z_filter_file, qe_file, tophat_test_file):
+def test_emission_line_addition(r_filter_file, z_filter_file, qe_file, 
+                                tophat_test_file, tophat_qe_test_file):
     """
     Test adding emission lines changes the flux in the 
     bands in the expected way
@@ -108,7 +115,7 @@ def test_emission_line_addition(r_filter_file, z_filter_file, qe_file, tophat_te
     # Load in filters
     filter_r = Filter(r_filter_file, qe_file, 6292.0) 
     filter_z = Filter(z_filter_file, qe_file, 9400.0)
-    filter_tophat = Filter(tophat_test_file, tophat_test_file, 4100.0)
+    filter_tophat = Filter(tophat_test_file, tophat_qe_test_file, 4100.0)
     filter_tophat_qe = Filter(tophat_test_file, qe_file, 4100.0)
 
     # Wavelengths in, out and on the edge of the tophat filter
@@ -125,6 +132,7 @@ def test_emission_line_addition(r_filter_file, z_filter_file, qe_file, tophat_te
     # Compute the fluxes
     elfluxes_in = [2.0, 2.0, 2.0]
     fluxes_out = c_gen.compute_el_fluxes_in_bands(lambda_els, elfluxes_in, bands)
+    print(lambda_els)
     print(fluxes_out)
     fluxes_out_qe = fluxes_out["tophat_qe"]
     fluxes_out = fluxes_out["tophat"]
@@ -141,6 +149,41 @@ def test_emission_line_addition(r_filter_file, z_filter_file, qe_file, tophat_te
  
     # Ensure the QE addition does something
     assert ((fluxes_out_qe[0] > 0.0) and (fluxes_out_qe[0] < fluxes_out[0]))
+
+@pytest.mark.parametrize("nsubs", [2, 3, 5])
+@pytest.mark.parametrize("nobj", [5, 17, 100, 103])
+def test_emission_line_addition_subs(nobj, nsubs, r_filter_file, z_filter_file, qe_file):
+    """
+    Test the splitting up int sub catalogues doesn't break anything
+    """
+
+    # Load in filters
+    filter_r = Filter(r_filter_file, qe_file, 6292.0) 
+    filter_z = Filter(z_filter_file, qe_file, 9400.0)
+    bands = ["r"]
+
+    # Wavelengths and fluxes
+    lambda_els = uniform(filter_r.lmin, filter_r.lmax, size=nobj)
+    elfluxes = arange(1, 1e6, 1e6/nobj)
+    zs = zeros(nobj)
+    ews = 30.0*ones(nobj)
+
+    # Compute the fluxes with subs
+    c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, seed_=42)
+    fluxes_out_nsub = c_gen.generate_fluxes(["r"], elfluxes, ews,
+                                            lambda_els, zs, nsubs=nsubs)["r"]
+
+    fluxes_out = c_gen.generate_fluxes(["r"], elfluxes, ews, lambda_els, zs)["r"]
+
+    print(fluxes_out)
+    print(fluxes_out_nsub)
+
+    # Make sure not to lose sources
+    assert len(fluxes_out_nsub) == nobj
+    assert len(fluxes_out_nsub) == len(fluxes_out)
+
+
+
 
 def test_madau(plot=False):
     """

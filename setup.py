@@ -13,6 +13,8 @@ if sys.version_info < (3, 2):  # add backported configparser module if py < 3.2
     install_requires.append('configparser')
 
 
+extra_requires=['tox']
+
 setup(
     # package description and version
     name="simcat",
@@ -30,6 +32,7 @@ setup(
     # dependences
     setup_requires=['pytest-runner', ],
     install_requires=install_requires,
+    extra_requires=extra_requires,
 
     classifiers=["Development Status :: 3 - Alpha",
                  "Environment :: Console",

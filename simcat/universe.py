@@ -32,10 +32,12 @@ def get_cosmology(h=0.67):
 
     _flc = FlatLambdaCDM(hubble, (omch2 + ombh2)/(0.67*0.67))  #ignore neutrinos
 
+    #_flc = FlatLambdaCDM(hubble, 0.3) # Leung cosmology
+
     return _flc
 
 
-def get_luminosity_assigner(h=0.7, case="gronwall17", ew_assigner=None, rseed=None):
+def get_luminosity_assigner(h=0.7, case="ciardullo12_no_ev", ew_assigner=None, rseed=None):
     """
     Return the luminosity assigner class. Scale
     luminosity function by h
@@ -90,7 +92,7 @@ def get_luminosity_assigner(h=0.7, case="gronwall17", ew_assigner=None, rseed=No
     return lassigner
 
 
-def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
+def get_luminosity_assigner_oii(h=0.7, case="gronwall17", rseed=None):
     """
     Return the luminosity assigner class. Scale
     luminosity function by h

@@ -9,7 +9,7 @@ Daniel Farrow (MPE)
 from scipy.interpolate import interp1d
 from numpy.random import normal, seed
 from numpy import (loadtxt, log10, arange, tile, multiply, divide, ones, 
-                   transpose, power, exp, array, sqrt, pi, log, sum)
+                   transpose, power, exp, array, sqrt, pi, log, sum, concatenate)
 from astropy import constants as const
 from simcat.madau import mktaueff_array
 
@@ -65,6 +65,7 @@ class Filter(object):
         """
         wl, trans = loadtxt(filter_file, unpack=True)
         wl *= 10 # To convert from nm to Angstrom
+        trans /= 100.0 # To convert from percentage to fraction
         func = interp1d(wl, trans, fill_value=0.0, bounds_error=False)
 
         wl_cut = wl[trans > min_val]
@@ -79,7 +80,7 @@ class Filter(object):
         interpolation for it (not normalized)
         """
         wl, eff = loadtxt(efficiency_file, unpack=True)
-        func = interp1d(wl, eff)
+        func = interp1d(wl, eff,  fill_value=0.0, bounds_error=False)
 
         return func
 
@@ -163,10 +164,10 @@ class ContinuumGenerator(object):
             #rel_strength   = np.array([0.300, 1., 1.399, 4.081])/3.010      ## (05-06-15) Anders_Fritze_2003.dat, metallicity 0.5-2 in solar units
 #
 
-    def generate_mags(self, bands, elflux, ew, lambda_el, zs, wl_bin_size=10.0, 
-                      return_spectra=False):
+    def _generate_fluxes_worker(self, bands, elflux, ew, lambda_el, zs, wl_bin_size=10.0, 
+                                return_spectra=False):
         """
-        Generate magnitudes and r-z colours 
+        Generate fluxes and r-z colours 
         consistent with input emission line
         flux.        
 
@@ -179,7 +180,7 @@ class ContinuumGenerator(object):
         ew : float
             Equivalent width in Angstrom (noise free)
         lambda_el : float
-            wavelength of emission line
+            observed wavelength of emission line
         return_spectra : bool (optional)
             if True return matrix of spectra and an array of the
             wavelengths as well as magnitudes (default: False)
@@ -198,10 +199,10 @@ class ContinuumGenerator(object):
         zs = array(zs)
 
         # Continuum flux density at EL in per wavelength units
-        f_el_lamda = elflux/ew    #[erg/s/cm^2/A]
+        f_el_lambda = elflux/ew    #[erg/s/cm^2/A]
 
         # Consider f_nu dnu = f_lambda dlambda [ergs/s/cm^2/Hz]
-        f_el_nu = f_el_lamda * lambda_el * lambda_el / const.c.to('angstrom/s').value
+        f_el_nu = f_el_lambda * lambda_el * lambda_el / const.c.to('angstrom/s').value
 
         # wavelength difference between z and r in log-space
         log_wlz_over_wlzr = log10(self.filter_dict['z'].lambda_eff/self.filter_dict['r'].lambda_eff)
@@ -220,15 +221,14 @@ class ContinuumGenerator(object):
 
         # 1 erg reference spectrum converted to f_lambda and ergs/s/cm^-2/A
         # Use this to compute the band averaged continuum, corrected by Madau+ 1995
-        ref_spectrum = (const.c.to('angstrom/s').value/(wls*wls))*ones(len(wls))
+        ref_spectrum = (const.c.to('angstrom/s').value/(wls*wls))*ones(len(wls)) # extra 1e-29 to go to microJanskys
         ref_matrix = tile(ref_spectrum, (len(zs), 1))
 
         # Generate power law continua [erg/s/cm^2/Hz]
         continua = generate_matrix_of_spectra(m, b, wls)
 
         # Continua in flambda [erg/s/cm^2/A]
-        wl2_matrix = tile(multiply(wls,wls), (len(zs), 1))    
-        continua = const.c.to('angstrom/s').value*divide(continua, wl2_matrix)
+        continua = const.c.to('angstrom/s').value*divide(continua, wls*wls)
 
         # IGM absorption
         taueff_matrix = mktaueff_array(wls,zs)
@@ -259,10 +259,9 @@ class ContinuumGenerator(object):
             filter_ = self.filter_dict[band]
 
             trans = filter_.return_total_trans(wls)
-            trans_matrix = tile(trans, (continua.shape[0], 1))
 
-            continua_plus_trans = multiply(continua, trans_matrix) 
-            reference_plus_trans_band = multiply(ref_matrix, trans_matrix)
+            continua_plus_trans = multiply(trans, continua) 
+            reference_plus_trans_band = multiply(trans, ref_matrix)
      
             if self.other_els:
                 flambda_sums[band] +=  wl_bin_size*sum(continua_plus_trans, axis=1)
@@ -271,14 +270,100 @@ class ContinuumGenerator(object):
 
             # This is equation 5 of http://www.astro.ljmu.ac.uk/~ikb/research/mags-fluxes/
             # Convert to Jansky with 1e-23
-            band_averaged_fnu[band] = divide(flambda_sums[band], (wl_bin_size*sum(reference_plus_trans_band)))
-                            
-        if return_spectra:
+            int_ref = wl_bin_size*sum(reference_plus_trans_band, axis=1)
+            band_averaged_fnu[band] = divide(flambda_sums[band], int_ref)
 
-            continua_fnu = multiply(continua, wl2_matrix)/const.c.to('angstrom/s').value
+            # EW 
+            #flambda_over_band = band_averaged_fnu[band]*const.c.to('angstrom/s').value/multiply(lambda_el, lambda_el)
+            #ews = divide(elflux, flambda_over_band)
+            #mags = -2.5*log10(band_averaged_fnu[band]) - 48.6
+            #print(mags)
+ 
+        if return_spectra:
+            continua_fnu = multiply(continua, wls*wls)/const.c.to('angstrom/s').value
             return band_averaged_fnu, continua_fnu, wls
         else:
             return band_averaged_fnu
+
+
+    def generate_fluxes(self, bands, elflux, ew, lambda_el, zs, wl_bin_size=10.0,
+                               return_spectra=False, nsubs=1):
+        """
+        Generate fluxes and r-z colours 
+        consistent with input emission line
+        flux. This method split up the catalogue
+        into nsubs chunks and processes 
+        them separately
+
+        Parameters
+        ----------
+        bands : iteratable
+            magnitude bands to return
+        elflux : float
+            emission line flux in erg/s/cm^2 (noise free)
+        ew : float
+            Equivalent width in Angstrom (noise free)
+        lambda_el : float
+            observed wavelength of emission line 
+        wl_bin_size : float
+            size of wavelength bins in continuum in Angstrom
+        return_spectra : bool (optional)
+            if True return matrix of spectra and an array of the
+            wavelengths as well as magnitudes (default: False). Only
+            allowed for nsubs=1
+        nsubs : int (optional)
+            number of subcatalogues to split the input into
+            (default = 1)
+
+        Returns
+        -------
+        band_averaged_fnu : dict
+            for each band fnu in ergs/s/cm^-2/Hz
+        continua_fnu : array
+            a 2D array where every row is 
+            fnu in [erg/s/cm^2/Hz]
+        """
+     
+        if nsubs == 1:
+            return self._generate_fluxes_worker(bands, elflux, ew, lambda_el, zs, wl_bin_size=wl_bin_size,
+                                                return_spectra=return_spectra)
+ 
+        if return_spectra:
+            raise Exception("Return spectra option not supported for nsubs!=1")
+
+        # Dictionary to store results
+        band_averaged_fnu = {}
+ 
+        # Generate limits for the sub catalogues
+        nobj = len(elflux)
+        sub_size = int(nobj/nsubs)
+        bins = sub_size*arange(nsubs)
+        bins[-1] = nobj
+        first = True
+  
+        for sub, (ilow, ihigh) in enumerate(zip(bins[0:-1], bins[1:]),1):
+            print("Processing part {:d} of {:d}".format(sub, nsubs))
+
+            telflux = elflux[ilow:ihigh]
+            tew = ew[ilow:ihigh]
+            tlambda_el = lambda_el[ilow:ihigh]
+            tzs = zs[ilow:ihigh]
+
+            # Run for this bit 
+            tband_averaged_fnu = self._generate_fluxes_worker(bands, telflux, tew, tlambda_el, tzs, wl_bin_size=wl_bin_size,
+                                                              return_spectra=False)            
+
+
+            # Concatenate output
+            for band in bands:
+                if first:
+                    band_averaged_fnu[band] = tband_averaged_fnu[band]
+                else:
+                    band_averaged_fnu[band] = concatenate((band_averaged_fnu[band], tband_averaged_fnu[band]))
+            first = False
+
+        return band_averaged_fnu
+
 
 
     def compute_el_fluxes_in_bands(self, wl_el_cens, fluxes, bands, lbsize=0.01):
