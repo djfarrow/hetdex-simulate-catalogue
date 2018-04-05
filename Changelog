@@ -1,3 +1,12 @@
+2018-04-05 Daniel Farrow
+   * modified: simcat/randoms_from_senscube.py: Added extinction
+   * modified: simcat/universe.py: Changed default LF
+   * modified: tests/data/Sloan_i.txt: Removed footer
+   * new file:   simcat/extinction_wrapper.py: Wrapper for extinction 
+   Test for the extinction and test data from Munari+ 2005
+   * new file: tests/data/munari_2005_T07000G45M10V050K2SODNVD01N.ASC
+   * new file: tests/test_extinction.py
+
 2018-03-23 Daniel Farrow
 
     * modified: scripts/generate_n_v_r_file.py: Add ends

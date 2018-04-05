@@ -7,7 +7,7 @@ from astropy.table import Table
 from pyhetdex.selfunc.sensitivity_cube import SensitivityCube
 from simcat.universe import get_cosmology, get_luminosity_assigner
 from simcat.prepare_random_cats import generate_redshifts
-
+from simcat.extinction_wrapper import extinction_at_position 
 
 def generate_randoms_for_cube(scube, n_at_equator):
     """
@@ -47,8 +47,12 @@ def generate_randoms_for_cube(scube, n_at_equator):
     lassigner = get_luminosity_assigner()
     table["L"] = lassigner.random_ls(table["z"])
     Ldist = cosmo.luminosity_distance(table["z"]).to('cm')
-    table["flux"] = table["L"]/(4.0*pi*Ldist*Ldist)
-  
+    table["flux_noext"] = table["L"]/(4.0*pi*Ldist*Ldist)
+ 
+    # Add extinction 
+    ext = extinction_at_position(table["ra"], table["dec"], table["lambda"])
+    table["flux"] = table["flux_noext"]*ext
+ 
     # Ensure correct relative ndensity
     sel = lassigner.return_set_with_correct_ndensity(array(table["z"]), 1.0, norm_dens=True)
     table = table[sel]
