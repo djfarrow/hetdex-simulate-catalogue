@@ -122,7 +122,7 @@ def test_lf_ew_interface(z, ans):
     increase due to correcting for LAEs with EW<20 that
     did not appear in the LFs
     """
-    la_plus_ew = get_luminosity_assigner(ew_assigner=get_ew_assigner("lae_gr16"))    
+    la_plus_ew = get_luminosity_assigner(ew_assigner=get_ew_assigner("lae_gr17"))    
     la = get_luminosity_assigner()
 
     n = la.n_with_completeness(z)

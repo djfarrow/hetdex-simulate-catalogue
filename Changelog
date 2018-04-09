@@ -1,5 +1,14 @@
+2018-09-04 Daniel Farrow
+
+   * modified: simcat/randoms_from_senscube.py: Add name of shot to randoms  
+   * new file: tests/data/munari_2005_T07000G45M10V000K2SNWNVD01F.ASC: test
+               data, now matching the SED used in Schlafly & Finkbeiner
+   * modified: tests/data/tophat_test.txt: Multiplied by 100
+               as filter expects percentage input
+
 2018-04-05 Daniel Farrow
-   * modified: simcat/randoms_from_senscube.py: Added extinction
+
+* modified: simcat/randoms_from_senscube.py: Added extinction
    * modified: simcat/universe.py: Changed default LF
    * modified: tests/data/Sloan_i.txt: Removed footer
    * new file:   simcat/extinction_wrapper.py: Wrapper for extinction 

@@ -1,6 +1,7 @@
 from __future__ import print_function, absolute_import
 
 import argparse
+from os.path import basename
 from numpy import cos, deg2rad, pi, zeros, array
 from numpy.random import uniform, seed
 from astropy.table import Table
@@ -9,7 +10,7 @@ from simcat.universe import get_cosmology, get_luminosity_assigner
 from simcat.prepare_random_cats import generate_redshifts
 from simcat.extinction_wrapper import extinction_at_position 
 
-def generate_randoms_for_cube(scube, n_at_equator):
+def generate_randoms_for_cube(scube, n_at_equator, name=None):
     """
     Generate randoms across an IFU and
     compute detected fraction from
@@ -62,6 +63,10 @@ def generate_randoms_for_cube(scube, n_at_equator):
 
     table["detected"] = (table["detfrac"] > uniform(0, 1.0))
 
+    # Add optional name
+    if name:
+        table["SHOT_NAME"] = name
+
     return table
 
 def parse_fleming_alpha_file(name, fn):
@@ -107,7 +112,7 @@ def main(args=None):
 
     # Generate the randoms
     scube = SensitivityCube(opts.fn, wls, alphas) 
-    rtable = generate_randoms_for_cube(scube, opts.number)
+    rtable = generate_randoms_for_cube(scube, opts.number, name=basename(opts.fn))
 
     # Remove undetected sources
     if opts.detonly:
