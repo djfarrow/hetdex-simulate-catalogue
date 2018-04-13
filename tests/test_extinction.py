@@ -17,20 +17,31 @@ def datadir():
 
 @pytest.fixture
 def g_filter(datadir):
-    return Filter(datadir.join("Sloan_g.txt").strpath, 
-                  datadir.join("QE_mosaic.dat").strpath,
-                  4716.7)
+    return Filter(datadir.join("sdss_jun2001_g_atm.dat").strpath, 
+                  None, 4716.7, filter_in_a = True)
+
 @pytest.fixture
 def r_filter(datadir):
-    return Filter(datadir.join("Sloan_r.txt").strpath, 
-                  datadir.join("QE_mosaic.dat").strpath,
-                  6165.1)
+    return Filter(datadir.join("sdss_jun2001_r_atm.dat").strpath, 
+                  None, 6165.1, filter_in_a = True)
 
 @pytest.fixture
 def i_filter(datadir):
-    return Filter(datadir.join("Sloan_i.txt").strpath, 
-                  datadir.join("QE_mosaic.dat").strpath,
-                  7475.9)
+    return Filter(datadir.join("sdss_jun2001_i_atm.dat").strpath, 
+                  None, 7475.9, filter_in_a = True)
+
+
+#@pytest.fixture
+#def r_filter(datadir):
+#    return Filter(datadir.join("Sloan_r.txt").strpath, 
+#                  datadir.join("QE_mosaic.dat").strpath,
+#                  6165.1)
+#
+#@pytest.fixture
+#def i_filter(datadir):
+#    return Filter(datadir.join("Sloan_i.txt").strpath, 
+#                  datadir.join("QE_mosaic.dat").strpath,
+#                  7475.9)
                  
 @pytest.fixture
 def stellar_sed(datadir):
@@ -39,7 +50,7 @@ def stellar_sed(datadir):
     test we get correct Ab/E(B-V) out
     of extinction code
     """
-    fn = datadir.join("munari_2005_T07000G45M10V050K2SODNVD01N.ASC").strpath
+    fn = datadir.join("munari_2005_T07000G45M10V000K2SNWNVD01F.ASC").strpath
     lambda_, sed = loadtxt(fn, unpack=True)
 
     return lambda_, sed 
@@ -51,7 +62,8 @@ bandpass and SED predicts the delta_m/E(B-V)
 values given in Schlafly & Finkbeiner (2011)
 to within 5% 
 """
-@pytest.mark.parametrize("EBV", [0.01, 0.05, 0.1]) 
+#@pytest.mark.parametrize("EBV", [0.01, 0.05, 0.1]) 
+@pytest.mark.parametrize("EBV", [0.01])
 @pytest.mark.parametrize("filter_, R, expected", [("g", 2.1, 3.843),
                                                   ("g", 3.1, 3.303),
                                                   ("g", 4.1, 3.054),
@@ -65,7 +77,6 @@ def test_return_extinction_at_wl(g_filter, r_filter, i_filter, stellar_sed,
                                  EBV, filter_, R, expected):
 
     lambda_, sed = stellar_sed 
-    EBV = 0.05
     exts = return_extinction_at_wl(lambda_, EBV, R=R)     
   
     # Apply filter to SED
@@ -85,8 +96,11 @@ def test_return_extinction_at_wl(g_filter, r_filter, i_filter, stellar_sed,
     # Magnitude of extinction divided by E(B-V)
     delta_m = -2.5*log10(numerator/denom)
     delta_m_o_ebv = delta_m/EBV
-       
-    assert abs(delta_m_o_ebv - expected) < 0.05*expected
+
+    print(delta_m_o_ebv)    
+   
+    assert abs(delta_m_o_ebv - expected) < 0.02*expected
+    #assert abs(delta_m_o_ebv - expected) < 1e-3
 
 
 

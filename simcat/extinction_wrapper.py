@@ -84,7 +84,7 @@ def extinction_at_position(ra, dec, lambda_,  A1micron_o_ebv=0.78*1.32, R=3.1, l
     coords = SkyCoord(ra*u.degree, dec*u.degree)
     ebv = sfd(coords)
 
-    return return_extinction_at_wl(lambda_, ebv, A1micron_o_ebv=A1micron_o_ebv, R=R, law=law)
+    return ebv, return_extinction_at_wl(lambda_, ebv, A1micron_o_ebv=A1micron_o_ebv, R=R, law=law)
 
 
 

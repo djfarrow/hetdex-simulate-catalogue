@@ -11,6 +11,7 @@ from numpy.random import normal, seed
 from numpy import (loadtxt, log10, arange, tile, multiply, divide, ones, 
                    transpose, power, exp, array, sqrt, pi, log, sum, concatenate)
 from astropy import constants as const
+from astropy.table import Table
 from simcat.madau import mktaueff_array
 
 class Filter(object):
@@ -26,21 +27,28 @@ class Filter(object):
         filter transmission curve
     efficiency_file : str
         path to file containing
-        detector efficiency
-    lambda_eff float
+        detector efficiency. Set to None
+        when filter already contains
+        this factor
+    lambda_eff : float
         effective wavelength of 
         filter
-
-
+    filter_in_a : bool
+        if True filter lambda in Angstrom,
+        otherwise assume nm (default False)
     """ 
+    def __init__(self, filter_file, efficiency_file, lambda_eff, filter_in_a=False):
 
-    def __init__(self, filter_file, efficiency_file, lambda_eff):
-
+        self.filter_in_a = filter_in_a
         self.lambda_eff = lambda_eff
         self.lmin, self.lmax, self.filter_trans = self.read_filter_file(filter_file)
-        self.efficiency = self.read_efficiency_file(efficiency_file)
 
-    def read_filter_file(self, filter_file, min_val=0.1):
+        if efficiency_file: 
+            self.efficiency = self.read_efficiency_file(efficiency_file)
+        else:
+            self.efficiency = lambda wl : 1.0
+
+    def read_filter_file(self, filter_file, min_val=1e-7):
         """
         Read an SDSS filter file, return
         the minimum and maximum lambda and
@@ -63,8 +71,11 @@ class Filter(object):
             interpolation function over unnormalized
             filter
         """
-        wl, trans = loadtxt(filter_file, unpack=True)
-        wl *= 10 # To convert from nm to Angstrom
+        table = Table.read(filter_file, format='ascii')
+        wl = table["col1"]
+        trans = table["col2"]
+        if not self.filter_in_a:
+            wl *= 10 # To convert from nm to Angstrom
         trans /= 100.0 # To convert from percentage to fraction
         func = interp1d(wl, trans, fill_value=0.0, bounds_error=False)
 
@@ -264,13 +275,13 @@ class ContinuumGenerator(object):
             reference_plus_trans_band = multiply(trans, ref_matrix)
      
             if self.other_els:
-                flambda_sums[band] +=  wl_bin_size*sum(continua_plus_trans, axis=1)
+                flambda_sums[band] +=  wl_bin_size*sum(continua_plus_trans*wls, axis=1)
             else:
-                flambda_sums[band] =  wl_bin_size*sum(continua_plus_trans, axis=1)
+                flambda_sums[band] =  wl_bin_size*sum(continua_plus_trans*wls, axis=1)
 
             # This is equation 5 of http://www.astro.ljmu.ac.uk/~ikb/research/mags-fluxes/
-            # Convert to Jansky with 1e-23
-            int_ref = wl_bin_size*sum(reference_plus_trans_band, axis=1)
+            # Convert to Jansky with 1e-23 
+            int_ref = wl_bin_size*sum(reference_plus_trans_band*wls, axis=1)
             band_averaged_fnu[band] = divide(flambda_sums[band], int_ref)
 
             # EW 

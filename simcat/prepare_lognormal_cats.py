@@ -12,10 +12,11 @@ AUTHORS: Daniel Farrow (MPE)
 
 from __future__ import absolute_import
 
+import glob
 import argparse
 import ConfigParser
 import numpy.random as nr
-from numpy import array, pi, arange, linspace, sqrt, cos, deg2rad, multiply, divide
+from numpy import array, pi, arange, linspace, sqrt, cos, deg2rad, multiply, divide, zeros
 from scipy.interpolate import interp1d
 from astropy.table import Table
 from astropy import constants as const
@@ -27,6 +28,8 @@ from simcat.mangle import apply_mangle_mask
 from simcat.generate_snrs_from_flim_curve import read_flim_file, generate_snr_values
 from simcat.continuum_gen import Filter, ContinuumGenerator
 from simcat.imaging import ImagingSurvey 
+from pyhetdex.selfunc.sensitivity_cube import SensitivityCube
+
 
 def produce_r_to_z_spline(cosmo, zmin=0.0, zmax=6.0):
 
@@ -65,6 +68,70 @@ def compute_observer_position(Ly, Lz, zmin, phi_fov, theta_fov, cosmo):
 
     return x.value, y, z
 
+def apply_sencubes(ra, dec, lambda_, flux, fleming_fn, sencube_template, start=0, end=-1):
+    """
+    Apply sensitivity cubes to a catalogue, return
+    fraction of detected sources
+ 
+    Parameters
+    ----------
+    ra, dec : array
+        position of the source
+    lambda_ : array
+        wavelength in A
+    flux : array
+        flux in erg/s/cm^-2
+    fleming_fn : str
+        filename containing list of
+        alpha values and flux limits
+    sencube_template : str
+        template to read data cubes containing
+        the flux limits. Should have a {:s}, that
+        corresponds to first column of fleming file 
+        (i.e. para.txt)
+    start, end : int
+        specify a range of the fleming_fn
+        to be processed (default start=0, end=-1)
+
+    Returns
+    -------
+    detfrac : array
+        Detected fractions, set to zero
+        for stuff falling outside of the cube
+    """
+ 
+    # Loop over all cubes in the table
+    table = Table.read(fleming_fn, format='ascii')
+    table = table[start:end]
+
+    # Initialise output array
+    detfrac = zeros(len(ra))
+
+    for line in table:
+        shot_name = line["shot"]
+        wls = []
+        alphas = []
+        for col in line.colnames:
+            if "a" in col:
+                wls.append(float(col.split("_")[1]))
+                alphas.append(line[col])
+
+        # Add selection function info for this cube 
+        cube_fn = sencube_template.format(shot_name)
+        files = glob.glob(cube_fn)
+        for fn in files:
+            scube = SensitivityCube(fn, wls, alphas)
+
+            maxx = scube.f50vals.shape[2]
+            maxy = scube.f50vals.shape[1]
+            maxz = scube.f50vals.shape[0]        
+            x, y, z = scube.radecwltoxyz(ra, dec, lambda_)
+            sel = (x >= 0) & (x < maxx) & (y >= 0) & (y < maxy) & (z >= 0) & (z < maxz)
+
+            detfrac[sel] = scube.return_completeness(flux[sel], ra[sel], dec[sel], lambda_[sel])
+  
+    return detfrac
+
 
 def prepare_lognormal_catalogue(args = None):
 
@@ -77,6 +144,7 @@ def prepare_lognormal_catalogue(args = None):
     parser.add_argument('--mangled_fn', default=None, help="Output masked file to the specified filename (default: None)", type=str)
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     parser.add_argument('--add-ew', action='store_true', help="Add equivalent width to the data")
+    parser.add_argument('--shot_range', type=int, nargs=2, help="Range of Fleming file to loop over, only used when sensitivity cubes used. Default: 0,-1", default=[0, -1])
     opts = parser.parse_args(args=args)
     
     # read config file 
@@ -207,8 +275,16 @@ def prepare_lognormal_catalogue(args = None):
     table["lambda"] = 1215.7 # for simsrc compatibility
 
     print("Generating SNR values")
-    flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits')) 
-    table["SNR"], table["SNR_OBS"], table["FLUX_OBS"] = generate_snr_values(flux_limits, table["z"], table["flux"])
+    if not conf.has_option('Simulation', 'fleming_file'):
+        flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits')) 
+        table["SNR"], table["SNR_OBS"], table["FLUX_OBS"] = generate_snr_values(flux_limits, table["z"], table["flux"])
+        detected = table["SNR_OBS"] > 5.0
+    else:
+        table["DETFRAC"]  = apply_sencubes(table["ra"], table["dec"], table["lambda"]*(1.0 + table["z"]), table["flux"], 
+                                           conf.get('Simulation', 'fleming_file'), conf.get('Simulation', 'sencube_template'), 
+                                           start=opts.shot_range[0], end=opts.shot_range[1])
+        detected = table["DETFRAC"] > nr.uniform(0.0, 1.0, size=len(table))
+        table = table[detected]
 
     # Add equivalent widths if requested
     if opts.add_ew:
@@ -217,7 +293,7 @@ def prepare_lognormal_catalogue(args = None):
         c_gen.filter_dict["g"] = filter_g
  
         # It sort of pains me to do this, but it speed up the code lots
-        table = table[table["SNR_OBS"] > 5.0]
+        table = table[detected]
 
         print("Generating equivalent widths")
         table["EW_TRUE"] = ew.gen_ews(table["z"]) 

@@ -1,6 +1,20 @@
+2018-13-04 Daniel Farrow
+
+   * modified: simcat/randoms_from_senscube.py: Fixed bug where only 1 random
+               number generated to decide whether detected or not
+   * modified: simcat/continuum_gen.py: Now possible to have filter curved
+              input in Angstrom or nm
+   * modified: simcat/extinction_wrapper.py: Now return E(B-V) as well
+               as extinction
+   * modified: tests/test_extinction.py: Use test data from Eddie
+   * modified: simcat/prepare_lognormal_cats.py: One can now apply
+               Karl-style senstivity cubes to the data set
+   * new file: simcat/imaging.py: Return imaging survey noise
+
+
 2018-09-04 Daniel Farrow
 
-   * modified: simcat/randoms_from_senscube.py: Add name of shot to randoms  
+   * modified: simcat/randoms_from_senscube.py: Add name of shot to randoms.
    * new file: tests/data/munari_2005_T07000G45M10V000K2SNWNVD01F.ASC: test
                data, now matching the SED used in Schlafly & Finkbeiner
    * modified: tests/data/tophat_test.txt: Multiplied by 100

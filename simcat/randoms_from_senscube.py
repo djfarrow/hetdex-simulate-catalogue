@@ -51,7 +51,7 @@ def generate_randoms_for_cube(scube, n_at_equator, name=None):
     table["flux_noext"] = table["L"]/(4.0*pi*Ldist*Ldist)
  
     # Add extinction 
-    ext = extinction_at_position(table["ra"], table["dec"], table["lambda"])
+    table["EBV"], ext = extinction_at_position(table["ra"], table["dec"], table["lambda"])
     table["flux"] = table["flux_noext"]*ext
  
     # Ensure correct relative ndensity
@@ -61,7 +61,7 @@ def generate_randoms_for_cube(scube, n_at_equator, name=None):
     table["detfrac"] = scube.return_completeness(table["flux"], table["ra"], table["dec"], 
                                                  table["lambda"]) 
 
-    table["detected"] = (table["detfrac"] > uniform(0, 1.0))
+    table["detected"] = (table["detfrac"] > uniform(0, 1.0, size=len(table)))
 
     # Add optional name
     if name:
