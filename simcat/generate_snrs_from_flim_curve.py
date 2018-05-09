@@ -35,7 +35,7 @@ def read_flim_file(filename, random_flim_noise=None):
                        names=['redshift',  'vertex', 'centered1', 'centered7'],
                        format='ascii') 
   
-    flux_limits = interp1d(table_limit["redshift"], table_limit["vertex"], bounds_error=False, fill_value=0.0)
+    flux_limits = interp1d(table_limit["redshift"], table_limit["centered1"], bounds_error=False, fill_value=0.0)
 
     return flux_limits
 

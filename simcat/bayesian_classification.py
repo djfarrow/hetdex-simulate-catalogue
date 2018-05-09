@@ -1,0 +1,327 @@
+"""
+
+Carry out a Bayesian classification of a line source based off
+of Andrew Leung's paper (Leung+ 2016) and code.
+
+Author: Daniel Farrow 2019 (parts adapted from Andrew Leung)
+
+
+"""
+
+from __future__ import absolute_import, print_function
+
+from numpy import pi, square, exp, array, power, zeros
+from scipy.special import gammainc, gammaincc, gamma
+from simcat.universe import (get_cosmology, get_ew_assigner, get_luminosity_assigner, 
+                             get_luminosity_assigner_oii)
+
+from simcat.generate_snrs_from_flim_curve import read_flim_file
+
+def gamma_integral_limits(s, min_, max_):
+    """
+    Integrate a gamm function between  
+    max_ and min_
+
+    Parameters
+    ----------
+    s : array
+        int_a_b t^{s - 1} e^{-t}    
+
+    max_, min_ : array
+        the limits of the integration
+
+    """
+
+    if any(array(max_) <= 0.0) | any(array(min_) <= 0.0):
+        raise Exception("Limits must both be positive and greater than 0!")
+    if s < -1.0:
+        raise Exception("Input s must be > -1.0")
+
+    #return gamma(s)*(gammainc(s, max_) - gammainc(s, min_))
+
+    # Use integration by parts to prove this
+    s = array(s)
+    gplus1 = array(gamma(s+1))*(gammainc(s + 1, max_) - gammainc(s + 1, min_)) 
+    gplus1 += power(max_, s)*exp(-1.0*array(max_))
+    gplus1 -= power(min_, s)*exp(-1.0*array(min_))
+
+    return gplus1/s
+
+
+class TooFaintForLimitsException(Exception):
+    pass
+
+
+class LFIntegrator(object):
+    """
+    Class to integrate the luminosity function,
+    either analytically or numerically when 
+    using detection curve
+
+    TODO: Replace flim file with sensitivity cube?
+
+    Parameters
+    ----------
+    lf : simcat.luminosity_assigner:LuminosityAssigner
+        the luminosity function to integrate
+    flim_file : str
+        the filename of the file containing
+        flux limits
+        integrate up to a flux limit
+    flux_errors : pyhetdex.selfunc.flux_errors:FluxErrors
+        Returns flux errors for a given ra, dec, 
+        lambda_. Pass to apply Eddington bias to
+        luminosity function
+
+    """
+
+    def __init__(self, lf, flim_file, flux_errors=None): 
+
+      
+       self.lf = lf
+       self.flims = read_flim_file(flim_file)
+       self.flux_errors = flux_errors
+
+    def integrate_lf_limits(self, ra, dec, zs, lmins, lmaxes, lambda_):
+        """
+        Integrate the luminosity between specific
+        flux limits 
+
+        Parameter
+        ---------
+        ra, dec, zs : array
+            locations to integrate the LF, redshift
+            set the LF parameters, zs used for 
+            adding Eddington bias if flux_errors passed
+            at init
+        lmins, lmaxes : float array
+            arrays of limits, each row corresponds
+            to ra, dec and zs
+        lambda_ : float
+            wavelength of line (for z -> wl conversion)
+        cosmo : astropy.cosmology
+            for flux limit to luminosity conversions,
+            must be h=1.0 cosmology
+
+        Returns
+        -------
+        range_integrals : array
+            Integral of LF between lmin and lmax
+        norms : array
+            Integral of LF from flux limit up to
+            infinity
+        """
+
+        # Luminosity limits 
+        wls = (1.0 + array(zs))*lambda_
+
+        # For flux limit need zs assuming LAE
+        zlaes = wls/1215.67 - 1.0
+
+        # Use same cosmology ad luminosity function
+        cosmo = self.lf.cosmo
+        llims = self.flims(zlaes)*(4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value)) 
+ 
+        if len(llims) > 1: 
+            if lmins < llims:
+                print(lmins, llims)
+                raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
+        else:
+            if any(lmins < llims):
+                print(lmins, llims)
+                raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
+ 
+        # If no flux errors included just integrate the luminosity function analytically
+        if not self.flux_errors:
+         
+            # No need to do phi* and stuff here
+            phistars = self.lf.phi_star_func(zs) 
+            print("GRRR", zs, phistars)
+            lstars = self.lf.Lstars_func(zs)
+            alphas = self.lf.alphas_func(zs)
+
+            # Integrate gamma function
+            range_integrals = zeros(len(alphas))
+            norms = zeros(len(alphas))
+
+            undetectable = (llims < 0.1) | (zs < 0.0)
+            detectable = (llims >= 0.1) & (zs > 0.0)
+            range_integrals[undetectable] = 0.0
+            norms[undetectable] = 1e32
+
+            range_integrals[detectable] = phistars[detectable]*gamma_integral_limits(alphas[detectable] + 1.0,  (lmins/lstars)[detectable], 
+                                                                                     (lmaxes/lstars)[detectable])
+
+            # Get lmax from lf
+            lmaxes_for_norm = self.lf.return_lmax_at_z(zs)
+            print("Sens and d Danny", self.flims(zlaes), cosmo.luminosity_distance(zs).to('cm').value)
+
+            norms[detectable] = phistars[detectable]*gamma_integral_limits(alphas[detectable] + 1, (llims/lstars)[detectable], 
+                                                                                 (100*lmaxes_for_norm/lstars)[detectable])
+
+            print(phistars, lstars, alphas)
+
+            return range_integrals, norms
+        else:
+            raise NotImplementedError()           
+
+def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l = 0.05):
+    """
+    Return posteriors and priors related to the flux of the object.
+
+    Returns
+    -------
+    prob_flux : array
+        P(flux|LF) the probability that an
+        observed flux in the range 1 +- delta_l 
+        was drawn from a LF
+    n_expected : array
+        The expected number of sources in a wavelength 
+        slice +/- 4A around its wavelength (value to roughly match
+        what Andrew Leung used) (assuming 1 steradian of sky)
+    """
+
+    # Grab cosmology from luminosity function
+    cosmo = lf.cosmo 
+
+    Ls = 4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value)*fluxes
+    wl = lambda_*(1.0 + array(zs))
+
+    # Class to integrate the luminosity function  
+    lf_inter = LFIntegrator(lf, flim_file)
+
+    # 5% range from Andrew Leung's work
+    lf_ints, ns = lf_inter.integrate_lf_limits(ras, decs, zs, (1.0 - delta_l)*Ls, 
+                                               (1.0 + delta_l)*Ls, lambda_)  
+
+
+    print((1.0 - delta_l)*Ls,  (1.0 + delta_l)*Ls)
+
+    # P(flux|LF)
+    print("Integral, norm and L" , lf_ints, ns, Ls)
+    prob_flux = lf_ints/ns
+
+    # Now derive the expected number of sources in the wavelength slices
+    zmins = (wl - 4.0)/lambda_ - 1.0
+    zmaxes = (wl + 4.0)/lambda_ - 1.0
+    vols = cosmo.comoving_volume(zmaxes).to('Mpc3').value - cosmo.comoving_volume(zmins).to('Mpc3').value
+    n_expected = vols*ns
+
+    return prob_flux, n_expected
+
+def ew_prob(ews, zs, ew_assigner):
+    """
+    Return P(EW|EW_FUNCTION), the probability
+    an equivalent width +- 5% 
+    was drawn from an particular EW 
+    distribution
+
+    Parameters
+    ----------
+    ews, zs : array
+        the equivalent widthd of the
+        and redshifts of the objects
+    ew_assigner : simcat.equivalent_width:EquivalentWidthAssigner 
+        the distibution of equivalent widths
+
+    Returns
+    -------
+    prob : array
+        P(EW|EW_FUNCTION)
+
+    """
+    w0s = ew_assigner.w0_func(zs)
+    ews_rest = ews/(1.0 + zs)
+    prob_ew = exp(-0.95*ews_rest/w0s) - exp(-1.05*ews_rest/w0s) 
+
+    return prob_ew
+
+def source_prob(ra, dec, zs,fluxes,ews_obs,c_obs,which_color,addl_fluxes,
+                addl_wavelengths, flim_file, h=0.67):
+    """
+    Return P(LAE|DATA)/P(DATA) and P(DATA|LAE)P(LAE)/(P(DATA|OII)P(OII)) given 
+    input information about the sources
+
+    Parameters
+    ----------
+    ra, dec, zs, fluxes, ews_obs, c_obs : array
+        positions, redshifts (assuming LAE), line fluxes, equivalent
+        widths and colours of the sources
+    which_color : str
+        which colour is given 
+    addl_fluxes, addl_wavelengths : dunno yet
+        XXX fill in
+    flim_file : str
+        file containing the flux limits 
+    h : float
+        Hubbles constant
+
+    Returns
+    -------
+    posterior_odds, prob_lae_given_data : float arrays
+        posterior_odds = P(DATA|LAE)P(LAE)/(P(DATA|OII)P(OII))
+        P(LAE|DATA) = P(DATA|LAE)*P(LAE)/(P(DATA|LAE) + P(DATA|OII))
+
+    """
+
+    print("Using Hubbles Constant of {:f}".format(h*100))
+
+    lae_ew = get_ew_assigner('lae_gr17')
+    oii_ew = get_ew_assigner('oii_ci13')
+    lf_lae = get_luminosity_assigner(ew_assigner=lae_ew, h=h)
+    lf_oii = get_luminosity_assigner_oii(h=h)
+
+    # Cast everything to arrays
+    ra = array(ra)
+    dec = array(dec)
+    zs = array(zs)
+    fluxes = array(fluxes)
+    ews_obs = array(ews_obs)
+    c_obs = array(c_obs)
+
+    zs_oii = ((zs + 1.0)*1215.668)/3727.45 - 1.0
+
+    # Carry out integrals of the luminosity function
+    prob_flux_oii, noiis = luminosity_posteriors(ra, dec, zs_oii, fluxes, lf_oii, 3727.45, flim_file)
+    prob_flux_lae, nlaes = luminosity_posteriors(ra, dec, zs, fluxes, lf_lae, 1215.668, flim_file)
+
+    print(zs, fluxes, prob_flux_oii, prob_flux_lae)
+
+    # Compute the LAE/OII priors
+    prior_oii = noiis/(nlaes + noiis)
+    prior_lae = nlaes/(nlaes + noiis)
+
+    # Probability of equivalent widths 
+    prob_ew_lae = ew_prob(ews_obs, zs, lae_ew)
+    prob_ew_oii = ew_prob(ews_obs, zs_oii, oii_ew)
+
+
+    # P(DATA|LAE), P(DATA|OII)
+    prob_data_lae = prob_ew_lae*prob_flux_lae
+    prob_data_oii = prob_flux_oii*prob_ew_oii
+    prob_data = prob_data_lae + prob_data_oii
+    
+    # Finally the results!
+    posterior_odds = (prob_data_lae*prior_lae)/(prob_data_oii*prior_oii)
+    prob_lae_given_data = prob_data_lae*prior_lae/prob_data
+
+    # Not a chance it OII
+    posterior_odds[(prior_oii < 1e-16) | (prob_data_oii < 1e-16)] = 1e32
+    prob_lae_given_data[(prior_oii < 1e-16) | (prob_data_oii < 1e-16)] = 1.0
+
+
+    return posterior_odds, prob_lae_given_data
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -114,7 +114,7 @@ def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
         larray = array([power(10, x) for x in [41.07, 41.29, 41.50, 41.68]])
         parray = array([power(10, x) for x in [-2.34, -2.34, -2.43, -2.54]])
         alphas = array([-1.2, -1.2, -1.2, -1.2])
-        zs = array([0.1, 0.26, 0.39, 0.51])
+        zs = array([0.1, 0.2625, 0.3875, 0.5050])
     else:
         raise Exception("Unrecognized luminosity function choice!")
 
@@ -149,7 +149,7 @@ def get_ew_assigner(case):
         zs = [2.1, 3.1]
         w0s = [50, 100] 
     elif case == "oii_ci13":
-        zs = [0.1, 0.26, 0.39, 0.51]
+        zs = [0.1, 0.2625, 0.3875, 0.5050]
         w0s = [8, 11.5, 16.6, 21.5] 
     else:
         raise Exception("EW assigner choice not supported!")

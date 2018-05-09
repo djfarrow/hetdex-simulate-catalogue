@@ -55,11 +55,13 @@ class LuminosityAssigner():
     NLBINS : int (optional)
        number of luminosity bins to integrate LF, between Lmin
        and Lmax (default 2000; tested to 1% accuracy)
+    interpolate_log : bool (optional)
+       interpolate the lumonisity in log10 (default: True)
     """
 
     def __init__(self, Lstars, alphas, phi_stars, zs, flim, cosmo, zmin, zmax,
                  lf_h=1.0, det_frac_v_z = None, rseed=None, zbinsize=0.002, 
-                 ew_assigner=None, NLBINS=2000):
+                 ew_assigner=None, NLBINS=2000, interpolate_log=True):
 
         if len(Lstars) != len(alphas) or len(zs) != len(alphas):
             raise ValueError("Lstar, alpha or zs are not all of the same length")
@@ -85,8 +87,13 @@ class LuminosityAssigner():
         # Note: Robin Ciardullo thinks a better form of evolution would be one 
         # following the star formation rate density of the Universe
         if len(zs) > 1:
+            if interpolate_log:
+                self.interpo_func = interp1d(zs, log10(Lstars), fill_value="extrapolate")
+                self.Lstars_func = lambda x : power(10, self.interpo_func(x))
+            else:
+                self.Lstars_func = interp1d(zs, Lstars, fill_value="extrapolate")
+
             self.alphas_func = interp1d(zs, alphas, fill_value="extrapolate") 
-            self.Lstars_func = interp1d(zs, Lstars, fill_value="extrapolate")
             self.phi_star_func = interp1d(zs, phi_stars, fill_value="extrapolate")
         else:
             self.alphas_func = lambda x : alphas[0]        

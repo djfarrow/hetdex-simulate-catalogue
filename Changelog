@@ -1,3 +1,14 @@
+2018-09-05 Daniel Farrow
+
+   * simcat/bayesian_classification.py: New file to do Bayesian classification
+                                        of lines
+   * tests/test_bayesian.py: Tests for the above (NOTE: source_prob tests
+                             still fail, need to fix this)
+   * simcat/generate_snrs_from_flim_curve.py: Changed flux limit used ***
+                                              IMPORTANT***
+   * simcat/luminosity_assigner.py: Interpolate L in log-space
+   * simcat/universe.py: Added more decimal places to redshifts
+
 2018-13-04 Daniel Farrow
 
    * modified: simcat/randoms_from_senscube.py: Fixed bug where only 1 random
