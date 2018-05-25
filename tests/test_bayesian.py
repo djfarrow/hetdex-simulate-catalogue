@@ -88,7 +88,7 @@ def test_luminosity_posteriors(flux, case, z, expected, flim_file):
 
     assert pl > 0.0
     assert n > 0.0   
-    assert abs(pl - expected) < 0.05*expected
+    assert abs(pl - expected) < 0.01*expected
 
 
 
@@ -126,9 +126,11 @@ def test_lf_integrator(case, z, flim_file):
     assert abs(integrals[0] - n_per_mpc_ref) < 0.01*n_per_mpc_ref
     
 
-@pytest.mark.parametrize("z, fluxes, ew_obs, e_ratio, e_prob_lae", [ (1.9, 9e-17, 40, 1e+32, 1.0), 
-                                                                          (2.48, 9e-17, 40, 8.23425, 0.8917), 
-                                                                          (3.18, 9e-17, 40, 0.30758, 0.2352)])
+# 5% of posterior odds ratio and 1% of prob_lae
+@pytest.mark.parametrize("z, fluxes, ew_obs, e_ratio, e_prob_lae", [(1.9, 9e-17, 40, 1e+32, 1.0),         #     values where P(data) = P(data|LAE)*P(LAE) + P(data|OII)*P(OII)    
+                                                                    (2.48, 9e-17, 40, 6.842283, 0.52062), #     0.872486),             
+                                                                    (3.18, 9e-17, 40, 0.142097, 0.07425)  #     0.124417)
+                                                                   ])  
 
 def test_source_prob(z, fluxes, ew_obs, flim_file, e_ratio, e_prob_lae):
     """
@@ -139,7 +141,7 @@ def test_source_prob(z, fluxes, ew_obs, flim_file, e_ratio, e_prob_lae):
                                                       [None], flim_file, h=0.7)  
 
 
-    assert abs(e_ratio - posterior_odds) < 0.01*e_ratio
+    assert abs(e_ratio - posterior_odds) < 0.05*e_ratio
     assert abs(e_prob_lae - prob_lae_given_data) < 0.01*e_prob_lae
   
 

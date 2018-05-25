@@ -1,3 +1,15 @@
+2018-25-05 Daniel Farrow
+
+   * simcat/bayesian_classification.py: Removed unneeded debug output
+   * simcat/luminosity_assigner.py: Log interpolate phi*
+   * tests/test_bayesian.py: Changed comparison values as I think was
+                             computing P(Data) wrong in Leung code. Also 
+			     think Leung code double counted the conversion
+			     from integrated phi
+   * simcat/universe.py: Corrected Gronwall phi values from integrated density
+                         to the LF normalisation. Switched h=0.67 back to h
+			 when converting O_m etc
+
 2018-09-05 Daniel Farrow
 
    * simcat/bayesian_classification.py: New file to do Bayesian classification

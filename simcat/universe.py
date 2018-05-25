@@ -30,7 +30,7 @@ def get_cosmology(h=0.67):
     sigma8_0=  0.83411169
     sigma8_25 = 0.30005085
 
-    _flc = FlatLambdaCDM(hubble, (omch2 + ombh2)/(0.67*0.67))  #ignore neutrinos
+    _flc = FlatLambdaCDM(hubble, (omch2 + ombh2)/(h*h))  #ignore neutrinos
 
     #_flc = FlatLambdaCDM(hubble, 0.3) # Leung cosmology
 
@@ -54,6 +54,8 @@ def get_luminosity_assigner(h=0.7, case="gronwall17", ew_assigner=None, rseed=No
         account for LAEs with EW<20
     """
 
+    from simcat.bayesian_classification import gamma_integral_limits
+
     cosmo = get_cosmology(h = h)
     flim = 6.0e-18 # really small number in ergs/s/cm^-2 
 
@@ -64,13 +66,19 @@ def get_luminosity_assigner(h=0.7, case="gronwall17", ew_assigner=None, rseed=No
         alphas = [-1.65]
         zs = [3.113]
 
-    # paper in prep but parameters from Leung+2016
+    # paper in prep but parameters from Leung+2016 
     elif case == "gronwall17":
       
         rlf_h = 0.7
         larray = array([power(10, 42.61), power(10, 42.77)])
-        parray = array([power(10, -3.08), power(10, -2.98)])
         alphas = [-1.65, -1.65]
+
+        # Gronwall LF parameters are integral of LF for >1.5e42
+        parray = array([
+                        power(10, -3.08)/(gamma_integral_limits(alphas[0] + 1., [1.5e42/larray[0]], [1e80/larray[0]])[0]), 
+                        power(10, -2.98)/(gamma_integral_limits(alphas[1] + 1., [1.5e42/larray[1]], [1e80/larray[1]])[0])
+                        ])
+
         zs = [2.063, 3.104]
 
     else:
@@ -108,7 +116,7 @@ def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
 
     flim = 6e-18 # really small number in ergs/s/cm^-2 this is less than 1-sigma
  
-    # Use Ciardullo 2013+
+    # Use Ciardullo 2013+, phi* computed by Leung+
     if case == "ciardullo13":
         rlf_h = 0.7
         larray = array([power(10, x) for x in [41.07, 41.29, 41.50, 41.68]])

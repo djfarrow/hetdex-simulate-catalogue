@@ -124,11 +124,9 @@ class LFIntegrator(object):
  
         if len(llims) > 1: 
             if lmins < llims:
-                print(lmins, llims)
                 raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
         else:
             if any(lmins < llims):
-                print(lmins, llims)
                 raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
  
         # If no flux errors included just integrate the luminosity function analytically
@@ -136,7 +134,6 @@ class LFIntegrator(object):
          
             # No need to do phi* and stuff here
             phistars = self.lf.phi_star_func(zs) 
-            print("GRRR", zs, phistars)
             lstars = self.lf.Lstars_func(zs)
             alphas = self.lf.alphas_func(zs)
 
@@ -149,17 +146,15 @@ class LFIntegrator(object):
             range_integrals[undetectable] = 0.0
             norms[undetectable] = 1e32
 
-            range_integrals[detectable] = phistars[detectable]*gamma_integral_limits(alphas[detectable] + 1.0,  (lmins/lstars)[detectable], 
+            range_integrals[detectable] = phistars[detectable]*gamma_integral_limits(alphas[detectable] + 1.0,  
+                                                                                     (lmins/lstars)[detectable], 
                                                                                      (lmaxes/lstars)[detectable])
-
             # Get lmax from lf
             lmaxes_for_norm = self.lf.return_lmax_at_z(zs)
-            print("Sens and d Danny", self.flims(zlaes), cosmo.luminosity_distance(zs).to('cm').value)
 
-            norms[detectable] = phistars[detectable]*gamma_integral_limits(alphas[detectable] + 1, (llims/lstars)[detectable], 
-                                                                                 (100*lmaxes_for_norm/lstars)[detectable])
-
-            print(phistars, lstars, alphas)
+            norms[detectable] = phistars[detectable]*gamma_integral_limits(alphas[detectable] + 1,
+                                                                           (llims/lstars)[detectable], 
+                                                                           (100*lmaxes_for_norm/lstars)[detectable])
 
             return range_integrals, norms
         else:
@@ -195,10 +190,7 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
                                                (1.0 + delta_l)*Ls, lambda_)  
 
 
-    print((1.0 - delta_l)*Ls,  (1.0 + delta_l)*Ls)
-
     # P(flux|LF)
-    print("Integral, norm and L" , lf_ints, ns, Ls)
     prob_flux = lf_ints/ns
 
     # Now derive the expected number of sources in the wavelength slices
@@ -285,8 +277,6 @@ def source_prob(ra, dec, zs,fluxes,ews_obs,c_obs,which_color,addl_fluxes,
     prob_flux_oii, noiis = luminosity_posteriors(ra, dec, zs_oii, fluxes, lf_oii, 3727.45, flim_file)
     prob_flux_lae, nlaes = luminosity_posteriors(ra, dec, zs, fluxes, lf_lae, 1215.668, flim_file)
 
-    print(zs, fluxes, prob_flux_oii, prob_flux_lae)
-
     # Compute the LAE/OII priors
     prior_oii = noiis/(nlaes + noiis)
     prior_lae = nlaes/(nlaes + noiis)
@@ -299,8 +289,10 @@ def source_prob(ra, dec, zs,fluxes,ews_obs,c_obs,which_color,addl_fluxes,
     # P(DATA|LAE), P(DATA|OII)
     prob_data_lae = prob_ew_lae*prob_flux_lae
     prob_data_oii = prob_flux_oii*prob_ew_oii
+
+    #prob_data = prior_lae*prob_data_lae + prior_oii*prob_data_oii
     prob_data = prob_data_lae + prob_data_oii
-    
+ 
     # Finally the results!
     posterior_odds = (prob_data_lae*prior_lae)/(prob_data_oii*prior_oii)
     prob_lae_given_data = prob_data_lae*prior_lae/prob_data

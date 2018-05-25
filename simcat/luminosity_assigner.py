@@ -90,11 +90,13 @@ class LuminosityAssigner():
             if interpolate_log:
                 self.interpo_func = interp1d(zs, log10(Lstars), fill_value="extrapolate")
                 self.Lstars_func = lambda x : power(10, self.interpo_func(x))
+                self.interpo_func_phi = interp1d(zs, log10(phi_stars), fill_value="extrapolate")
+                self.phi_star_func = lambda x : power(10, self.interpo_func_phi(x))
             else:
                 self.Lstars_func = interp1d(zs, Lstars, fill_value="extrapolate")
+                self.phi_star_func = interp1d(zs, phi_stars, fill_value="extrapolate")
 
             self.alphas_func = interp1d(zs, alphas, fill_value="extrapolate") 
-            self.phi_star_func = interp1d(zs, phi_stars, fill_value="extrapolate")
         else:
             self.alphas_func = lambda x : alphas[0]        
             self.Lstars_func = lambda x : Lstars[0]        
