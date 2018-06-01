@@ -1,4 +1,20 @@
-2018-25-05 Daniel Farrow
+2018-06-01 Daniel Farrow
+
+    *** SPECIAL VERSION (1) THAT AGREES WITH LEUNG ****
+
+  * simcat/bayesian_classification.py: Added possibility of extended
+                                       output, changed p(data) for
+				       comparison
+  * simcat/luminosity_assigner.py: Moved gamma_integral_limits here,
+                                   added Lmin to LF to change input to
+				   expect integrated n densities
+  * simcat/universe.py: Pass Lmin to lassigner. Don't convert phi_star
+                        values here
+  * tests/test_bayesian.py: Added a conversion to a vector 
+  * simcat/prepare_lognormal_cats.py: Added optional extended output
+                                      - avaliable only by hard-coding
+
+2018-05-25 Daniel Farrow
 
    * simcat/bayesian_classification.py: Removed unneeded debug output
    * simcat/luminosity_assigner.py: Log interpolate phi*

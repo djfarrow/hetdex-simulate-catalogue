@@ -40,7 +40,7 @@ def test_gamma_integrator(s, low, high):
     against mpmath
     """
     mpmath = gammainc_mpmath(s, low, high)
-    here = gamma_integral_limits(s, [low], [high])
+    here = gamma_integral_limits([s], [low], [high])
 
     assert abs(mpmath - here) < 0.001*here
 

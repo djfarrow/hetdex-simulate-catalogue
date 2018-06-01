@@ -30,8 +30,10 @@ def get_cosmology(h=0.67):
     sigma8_0=  0.83411169
     sigma8_25 = 0.30005085
 
-    _flc = FlatLambdaCDM(hubble, (omch2 + ombh2)/(h*h))  #ignore neutrinos
+    # Always divide by Planck cosmology as only want units in H=100
+    _flc = FlatLambdaCDM(hubble, (omch2 + ombh2)/(0.67*0.67))  #ignore neutrinos
 
+    #_flc = FlatLambdaCDM(hubble, (omch2 + ombh2)/(h*h))  #ignore neutrinos
     #_flc = FlatLambdaCDM(hubble, 0.3) # Leung cosmology
 
     return _flc
@@ -74,9 +76,7 @@ def get_luminosity_assigner(h=0.7, case="gronwall17", ew_assigner=None, rseed=No
         alphas = [-1.65, -1.65]
 
         # Gronwall LF parameters are integral of LF for >1.5e42
-        parray = array([
-                        power(10, -3.08)/(gamma_integral_limits(alphas[0] + 1., [1.5e42/larray[0]], [1e80/larray[0]])[0]), 
-                        power(10, -2.98)/(gamma_integral_limits(alphas[1] + 1., [1.5e42/larray[1]], [1e80/larray[1]])[0])
+        parray = array([power(10, -3.08), power(10, -2.98)
                         ])
 
         zs = [2.063, 3.104]
@@ -93,8 +93,9 @@ def get_luminosity_assigner(h=0.7, case="gronwall17", ew_assigner=None, rseed=No
 
     # smaller h -> bigger size -> (smaller flux) brighter L
     Lstars = larray * rlf_h/h * rlf_h/h 
+    Lmin = 1.5e42 * rlf_h/h * rlf_h/h
 
-    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, 1.5, 3.6, lf_h=h, 
+    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, 1.5, 3.6, Lmin, lf_h=h, 
                                     ew_assigner=ew_assigner, rseed=rseed)
  
     return lassigner
@@ -120,7 +121,8 @@ def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
     if case == "ciardullo13":
         rlf_h = 0.7
         larray = array([power(10, x) for x in [41.07, 41.29, 41.50, 41.68]])
-        parray = array([power(10, x) for x in [-2.34, -2.34, -2.43, -2.54]])
+        #parray = array([power(10, x) for x in [-2.33838, -2.33863, -2.43118, -2.536621]])
+        parray = array(([power(10, x) for x in [-2.30, -2.12, -2.07, -2.07]]))
         alphas = array([-1.2, -1.2, -1.2, -1.2])
         zs = array([0.1, 0.2625, 0.3875, 0.5050])
     else:
@@ -133,9 +135,10 @@ def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
 
     # smaller h -> bigger size -> (smaller flux) brighter L
     Lstars = larray * rlf_h/h * rlf_h/h 
+    Lmin = power(10,40.5) * rlf_h/h * rlf_h/h
 
     cosmo = get_cosmology(h = h)
-    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, 0.0, 0.6, lf_h=h, rseed=rseed)
+    lassigner =  LuminosityAssigner(Lstars, alphas, phi_stars, zs, flim, cosmo, 0.0, 0.6, Lmin, lf_h=h, rseed=rseed)
  
     return lassigner
 
@@ -154,8 +157,9 @@ def get_ew_assigner(case):
     """
 
     if case == "lae_gr17":
-        zs = [2.1, 3.1]
-        w0s = [50, 100] 
+        zs = [2.063, 3.104]
+        #zs = [2.1, 3.1]
+        w0s = [50.01, 100.01] 
     elif case == "oii_ci13":
         zs = [0.1, 0.2625, 0.3875, 0.5050]
         w0s = [8, 11.5, 16.6, 21.5] 

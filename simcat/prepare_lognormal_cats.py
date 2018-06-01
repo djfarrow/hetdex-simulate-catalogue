@@ -28,6 +28,7 @@ from simcat.mangle import apply_mangle_mask
 from simcat.generate_snrs_from_flim_curve import read_flim_file, generate_snr_values
 from simcat.continuum_gen import Filter, ContinuumGenerator
 from simcat.imaging import ImagingSurvey 
+from simcat.bayesian_classification import source_prob
 from pyhetdex.selfunc.sensitivity_cube import SensitivityCube
 
 
@@ -161,7 +162,7 @@ def prepare_lognormal_catalogue(args = None):
     im_survey = ImagingSurvey()
 
     # work out wavelength and select luminosity function based on line 
-    h = 1.0 # everything in h=1 units
+    h = 0.7 # everything in h=1 units XXX in 0.7 units
     line = conf.get('Simulation', 'line')
     if line == "LAE":
         lambda_ = 1215.67
@@ -278,7 +279,7 @@ def prepare_lognormal_catalogue(args = None):
     if not conf.has_option('Simulation', 'fleming_file'):
         flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits')) 
         table["SNR"], table["SNR_OBS"], table["FLUX_OBS"] = generate_snr_values(flux_limits, table["z"], table["flux"])
-        detected = table["SNR_OBS"] > 5.0
+        detected = table["SNR_OBS"] > 5.0 # Has to correspond to flux in the flim file
     else:
         table["DETFRAC"]  = apply_sencubes(table["ra"], table["dec"], table["lambda"]*(1.0 + table["z"]), table["flux"], 
                                            conf.get('Simulation', 'fleming_file'), conf.get('Simulation', 'sencube_template'), 
@@ -310,10 +311,25 @@ def prepare_lognormal_catalogue(args = None):
                                                        nr.normal(size=len(table["ra"])))
 
         table["rz_fnu_ratio"] = fluxes["r"]/fluxes["z"]
+
         # XXX check this is the redshift to use
         g_flambda = table["g_fnu_obs"]*const.c.to('angstrom/s').value/multiply(table["lambda"]*(1.0 + table["z"]), table["lambda"]*(1.0 + table["z"])) 
         table["EW_OBS"] = divide(table["FLUX_OBS"], g_flambda)
 
+        # Add P_LAE to catalogue
+        print("Carrying out Bayesian classification")
+        extended_output = False
+        if not extended_output:
+            table["lae_OII_odds_ratio"], table["PLAE"],   = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
+                                                                     table["EW_OBS"], [None]*len(table), None, None,
+                                                                     None, conf.get('Simulation', 'flux_limits'), h=h) 
+        else:
+           table["lae_OII_odds_ratio"], table["PLAE"], table["pdata_lae"], table["pdata_oii"], table["prior_lae"], table["prior_oii"]  = \
+                                                              source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
+                                                                          table["EW_OBS"], [None]*len(table), None, None,
+                                                                          None, conf.get('Simulation', 'flux_limits'), h=h,
+                                                                          extended_output=True) 
+   
     table.write(opts.outname)
 
 if __name__ == '__main__':

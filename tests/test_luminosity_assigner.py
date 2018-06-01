@@ -2,6 +2,8 @@
 
 Test the luminosity assigner module.
 
+TODO: Use gammainc function instead of Trapezium rule?
+
 AUTHORS: Daniel Farrow 2017 (MPE)
 
 """

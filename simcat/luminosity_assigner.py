@@ -5,6 +5,63 @@ from numpy import (seterr, linspace, power, exp, log10, trapz, array, digitize,
                    cumsum, pi, array, insert, arange)
 import numpy.random as rand
 from astropy.table import Table
+from scipy.special import gammainc, gammaincc, gamma
+
+def gamma_integral_limits(s, min_, max_):
+    """
+    Integrate a gamm function between  
+    max_ and min_
+
+    Parameters
+    ----------
+    s : array
+        int_a_b t^{s - 1} e^{-t}    
+
+    max_, min_ : array
+        the limits of the integration
+
+    """
+
+    try:
+        iter(s < -1.0)
+    except TypeError:
+        if (max_ <= 0.0) | (min_ <= 0.0):
+            raise Exception("Limits must both be positive and greater than 0!")
+        if s < -1.0:
+            raise Exception("Input s must be > -1.0")
+    else:
+        if any(array(max_) <= 0.0) | any(array(min_) <= 0.0):
+            raise Exception("Limits must both be positive and greater than 0!")
+        if any(s < -1.0):
+            raise Exception("Input s must be > -1.0")
+
+
+    try:
+        len(s)
+    except TypeError: 
+        s = [s]
+        max_ = [max_]
+        min_ = [min_]
+ 
+    s = array(s)
+    max_ = array(max_)
+    min_ = array(min_)
+
+
+   # if len(s) > 1:
+   #    print(s + 1, max_, min_)
+   #    print(gamma(s+1))
+   #    print(gammainc([0.2, 0.2], [0.9, 0.98]))
+   #    print(max_)
+   #    print(gammainc((s + 1)[1:10], max_[1:10]))
+
+    # Use integration by parts to prove this
+    gplus1 = array(gamma(s+1))*(gammainc(s + 1, max_) - gammainc(s + 1, min_)) 
+    gplus1 += power(max_, s)*exp(-1.0*array(max_))
+    gplus1 -= power(min_, s)*exp(-1.0*array(min_))
+
+    return gplus1/s
+
 
 def schechter_factory(Lstar, alpha, phi_star):
     """ Return a function that evaluates a Schecter function"""
@@ -29,7 +86,7 @@ class LuminosityAssigner():
 
     Parameters
     ----------
-    Lstar, alpha : floats
+    Lstar, alpha, phi_stars : floats
         the luminosity function 
         parameters and different redshifts
     zs : floats
@@ -42,6 +99,10 @@ class LuminosityAssigner():
        Lmins from flim
     zmin, zmax : float
        the range over which a LF is valid
+    lmin_lf : float
+       the phistar values are expected to be integrated
+       down to the luminosity, this is used to convert
+       them into regulae phi*
     lf_h : float
        the H/100 of the cosmology appropriate for the
        luminosity function (only passed to store here, not
@@ -59,7 +120,7 @@ class LuminosityAssigner():
        interpolate the lumonisity in log10 (default: True)
     """
 
-    def __init__(self, Lstars, alphas, phi_stars, zs, flim, cosmo, zmin, zmax,
+    def __init__(self, Lstars, alphas, phi_stars, zs, flim, cosmo, zmin, zmax, lmin_lf,
                  lf_h=1.0, det_frac_v_z = None, rseed=None, zbinsize=0.002, 
                  ew_assigner=None, NLBINS=2000, interpolate_log=True):
 
@@ -87,16 +148,19 @@ class LuminosityAssigner():
         # Note: Robin Ciardullo thinks a better form of evolution would be one 
         # following the star formation rate density of the Universe
         if len(zs) > 1:
+            self.alphas_func = interp1d(zs, alphas, fill_value="extrapolate") 
             if interpolate_log:
                 self.interpo_func = interp1d(zs, log10(Lstars), fill_value="extrapolate")
                 self.Lstars_func = lambda x : power(10, self.interpo_func(x))
                 self.interpo_func_phi = interp1d(zs, log10(phi_stars), fill_value="extrapolate")
-                self.phi_star_func = lambda x : power(10, self.interpo_func_phi(x))
+                # Divide by this integral as expecting phi_star values integrated up to a minimum L
+                self.phi_star_func = lambda x : power(10, self.interpo_func_phi(x))/gamma_integral_limits(self.alphas_func(x) + 1.0,
+                                                                                                          (lmin_lf)/self.Lstars_func(x),
+                                                                                                          (10**80.0)/self.Lstars_func(x))
             else:
                 self.Lstars_func = interp1d(zs, Lstars, fill_value="extrapolate")
                 self.phi_star_func = interp1d(zs, phi_stars, fill_value="extrapolate")
 
-            self.alphas_func = interp1d(zs, alphas, fill_value="extrapolate") 
         else:
             self.alphas_func = lambda x : alphas[0]        
             self.Lstars_func = lambda x : Lstars[0]        
@@ -128,10 +192,6 @@ class LuminosityAssigner():
             trapzs = (hs/2.0)*(array1[:-1] + ls) # trap1 = (0 + y1)*0, trap2 = (y2 + y1)*h1/2
             clf = cumsum(trapzs)
             clf = array(clf)/max(clf)
-
-            #print(z)
-            #print(lbins)
-            #print(clf)
 
             # linear only works with lots of bins
             # lbins_lin = linspace(Lmin, Lmax, self.NLBINS)

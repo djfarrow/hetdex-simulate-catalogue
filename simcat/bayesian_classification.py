@@ -16,37 +16,7 @@ from simcat.universe import (get_cosmology, get_ew_assigner, get_luminosity_assi
                              get_luminosity_assigner_oii)
 
 from simcat.generate_snrs_from_flim_curve import read_flim_file
-
-def gamma_integral_limits(s, min_, max_):
-    """
-    Integrate a gamm function between  
-    max_ and min_
-
-    Parameters
-    ----------
-    s : array
-        int_a_b t^{s - 1} e^{-t}    
-
-    max_, min_ : array
-        the limits of the integration
-
-    """
-
-    if any(array(max_) <= 0.0) | any(array(min_) <= 0.0):
-        raise Exception("Limits must both be positive and greater than 0!")
-    if s < -1.0:
-        raise Exception("Input s must be > -1.0")
-
-    #return gamma(s)*(gammainc(s, max_) - gammainc(s, min_))
-
-    # Use integration by parts to prove this
-    s = array(s)
-    gplus1 = array(gamma(s+1))*(gammainc(s + 1, max_) - gammainc(s + 1, min_)) 
-    gplus1 += power(max_, s)*exp(-1.0*array(max_))
-    gplus1 -= power(min_, s)*exp(-1.0*array(min_))
-
-    return gplus1/s
-
+from simcat.luminosity_assigner import gamma_integral_limits
 
 class TooFaintForLimitsException(Exception):
     pass
@@ -85,7 +55,9 @@ class LFIntegrator(object):
     def integrate_lf_limits(self, ra, dec, zs, lmins, lmaxes, lambda_):
         """
         Integrate the luminosity between specific
-        flux limits 
+        flux limit. Sets huge norm value for non-physical 
+        redshifts (i.e. deals with low redshift limits
+        for OII and LAE)
 
         Parameter
         ---------
@@ -116,18 +88,20 @@ class LFIntegrator(object):
         wls = (1.0 + array(zs))*lambda_
 
         # For flux limit need zs assuming LAE
-        zlaes = wls/1215.67 - 1.0
+        zlaes = wls/1215.668 - 1.0
 
         # Use same cosmology ad luminosity function
         cosmo = self.lf.cosmo
+
         llims = self.flims(zlaes)*(4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value)) 
  
-        if len(llims) > 1: 
-            if lmins < llims:
-                raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
-        else:
-            if any(lmins < llims):
-                raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
+        #if len(llims) == 1: 
+        #    if lmins < llims:
+        #        raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
+        #else:
+        #    if any(lmins < llims):
+        #        print(len(lmins[lmins < llims]), lmins[lmins < llims], llims[lmins < llims])
+        #        raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
  
         # If no flux errors included just integrate the luminosity function analytically
         if not self.flux_errors:
@@ -152,9 +126,10 @@ class LFIntegrator(object):
             # Get lmax from lf
             lmaxes_for_norm = self.lf.return_lmax_at_z(zs)
 
+            # LMAX CHOICE NOT TESTED!!!
             norms[detectable] = phistars[detectable]*gamma_integral_limits(alphas[detectable] + 1,
                                                                            (llims/lstars)[detectable], 
-                                                                           (100*lmaxes_for_norm/lstars)[detectable])
+                                                                           (1000*lmaxes_for_norm/lstars)[detectable])
 
             return range_integrals, norms
         else:
@@ -181,14 +156,26 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
 
     Ls = 4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value)*fluxes
     wl = lambda_*(1.0 + array(zs))
+    zlaes = wl/1215.668 - 1.0
 
     # Class to integrate the luminosity function  
     lf_inter = LFIntegrator(lf, flim_file)
 
     # 5% range from Andrew Leung's work
-    lf_ints, ns = lf_inter.integrate_lf_limits(ras, decs, zs, (1.0 - delta_l)*Ls, 
-                                               (1.0 + delta_l)*Ls, lambda_)  
+    lupper = (1.0 + delta_l)*Ls
+    llower = (1.0 - delta_l)*Ls
 
+    # Don't let range drop below Lmin
+    llims = lf_inter.flims(zs)*(4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value))
+    out_of_range_is = llower < llims
+
+    # Set lower limit to flux limit and add missing range to upper limit
+    #if any(out_of_range_is):
+    #    lupper[out_of_range_is] = ((llims[out_of_range_is] - llower[out_of_range_is])/Ls[out_of_range_is] + 1.0 + delta_l)*Ls[out_of_range_is]
+    #    llower[out_of_range_is] = llims[out_of_range_is]
+
+    lf_ints, ns = lf_inter.integrate_lf_limits(ras, decs, zs, llower, 
+                                               lupper, lambda_)  
 
     # P(flux|LF)
     prob_flux = lf_ints/ns
@@ -197,6 +184,13 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
     zmins = (wl - 4.0)/lambda_ - 1.0
     zmaxes = (wl + 4.0)/lambda_ - 1.0
     vols = cosmo.comoving_volume(zmaxes).to('Mpc3').value - cosmo.comoving_volume(zmins).to('Mpc3').value
+
+    #for a1, a2, a3, a4, a5 in zip(zs[zlaes < 2.1][:10], zmins[zlaes < 2.1][:10], zmaxes[zlaes < 2.1][:10], vols[zlaes < 2.1][:10], ns[zlaes < 2.1][:10]):
+
+    #print("zs zmin zmax vols ns")
+    #for a1, a2, a3, a4, a5 in zip(zs[:10], zmins[:10], zmaxes[:10], vols[:10], ns[:10]):
+    #    print(a1, a2, a3, a4, a5)
+
     n_expected = vols*ns
 
     return prob_flux, n_expected
@@ -228,8 +222,8 @@ def ew_prob(ews, zs, ew_assigner):
 
     return prob_ew
 
-def source_prob(ra, dec, zs,fluxes,ews_obs,c_obs,which_color,addl_fluxes,
-                addl_wavelengths, flim_file, h=0.67):
+def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
+                addl_wavelengths, flim_file, h=0.67, extended_output=False):
     """
     Return P(LAE|DATA)/P(DATA) and P(DATA|LAE)P(LAE)/(P(DATA|OII)P(OII)) given 
     input information about the sources
@@ -252,7 +246,7 @@ def source_prob(ra, dec, zs,fluxes,ews_obs,c_obs,which_color,addl_fluxes,
     -------
     posterior_odds, prob_lae_given_data : float arrays
         posterior_odds = P(DATA|LAE)P(LAE)/(P(DATA|OII)P(OII))
-        P(LAE|DATA) = P(DATA|LAE)*P(LAE)/(P(DATA|LAE) + P(DATA|OII))
+        P(LAE|DATA) = P(DATA|LAE)*P(LAE)/(P(DATA|LAE)*P(LAE) + P(DATA|OII)*P(OII))
 
     """
 
@@ -290,8 +284,11 @@ def source_prob(ra, dec, zs,fluxes,ews_obs,c_obs,which_color,addl_fluxes,
     prob_data_lae = prob_ew_lae*prob_flux_lae
     prob_data_oii = prob_flux_oii*prob_ew_oii
 
-    #prob_data = prior_lae*prob_data_lae + prior_oii*prob_data_oii
+    # Remove anything too low lambda_ to be detected
+    prob_data_oii[zs_oii < 0.0] = 0.0
+
     prob_data = prob_data_lae + prob_data_oii
+    #prob_data = prob_data_lae*prior_lae + prob_data_oii*prior_oii
  
     # Finally the results!
     posterior_odds = (prob_data_lae*prior_lae)/(prob_data_oii*prior_oii)
@@ -301,9 +298,10 @@ def source_prob(ra, dec, zs,fluxes,ews_obs,c_obs,which_color,addl_fluxes,
     posterior_odds[(prior_oii < 1e-16) | (prob_data_oii < 1e-16)] = 1e32
     prob_lae_given_data[(prior_oii < 1e-16) | (prob_data_oii < 1e-16)] = 1.0
 
-
-    return posterior_odds, prob_lae_given_data
-
+    if not extended_output:
+        return posterior_odds, prob_lae_given_data
+    else:
+        return posterior_odds, prob_lae_given_data, prob_data_lae, prob_data_oii, prior_lae, prior_oii
 
 
 
