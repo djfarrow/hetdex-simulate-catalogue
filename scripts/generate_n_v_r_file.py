@@ -37,7 +37,7 @@ x_lae = np.insert(x_lae, 0, x_lae_start)
 n_lae = np.append(n_lae, n_lae[0])
 
 # add 10% extra to be safe
-np.savetxt('lae_ndens_flim_6e-18_ewcorr_lae_gr17_leung_cosmo.txt', np.transpose([x_lae, 1.1*np.array(n_lae)]))
+np.savetxt('lae_ndens_flim_6e-18_ewcorr_lae_gr17.txt', np.transpose([x_lae, 1.1*np.array(n_lae)]))
 
 #np.savetxt('lae_ndens_flim_6e-18_noew_lae_cia_noev.txt', np.transpose([x_lae, 1.1*np.array(n_lae)]))
 # Combined number density

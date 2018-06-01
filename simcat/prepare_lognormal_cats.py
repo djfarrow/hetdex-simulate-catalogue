@@ -162,7 +162,7 @@ def prepare_lognormal_catalogue(args = None):
     im_survey = ImagingSurvey()
 
     # work out wavelength and select luminosity function based on line 
-    h = 0.7 # everything in h=1 units XXX in 0.7 units
+    h = 1.0 # everything in h=1 units XXX in 0.7 units
     line = conf.get('Simulation', 'line')
     if line == "LAE":
         lambda_ = 1215.67

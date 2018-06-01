@@ -95,13 +95,13 @@ class LFIntegrator(object):
 
         llims = self.flims(zlaes)*(4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value)) 
  
-        #if len(llims) == 1: 
-        #    if lmins < llims:
-        #        raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
-        #else:
-        #    if any(lmins < llims):
-        #        print(len(lmins[lmins < llims]), lmins[lmins < llims], llims[lmins < llims])
-        #        raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
+        if len(llims) == 1: 
+            if lmins < llims:
+                raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
+        else:
+            if any(lmins < llims):
+                print(len(lmins[lmins < llims]), lmins[lmins < llims], llims[lmins < llims])
+                raise TooFaintForLimitsException("There are Lmin values less than the limiting L")
  
         # If no flux errors included just integrate the luminosity function analytically
         if not self.flux_errors:
@@ -170,9 +170,9 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
     out_of_range_is = llower < llims
 
     # Set lower limit to flux limit and add missing range to upper limit
-    #if any(out_of_range_is):
-    #    lupper[out_of_range_is] = ((llims[out_of_range_is] - llower[out_of_range_is])/Ls[out_of_range_is] + 1.0 + delta_l)*Ls[out_of_range_is]
-    #    llower[out_of_range_is] = llims[out_of_range_is]
+    if any(out_of_range_is):
+        lupper[out_of_range_is] = ((llims[out_of_range_is] - llower[out_of_range_is])/Ls[out_of_range_is] + 1.0 + delta_l)*Ls[out_of_range_is]
+        llower[out_of_range_is] = llims[out_of_range_is]
 
     lf_ints, ns = lf_inter.integrate_lf_limits(ras, decs, zs, llower, 
                                                lupper, lambda_)  
@@ -184,12 +184,6 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
     zmins = (wl - 4.0)/lambda_ - 1.0
     zmaxes = (wl + 4.0)/lambda_ - 1.0
     vols = cosmo.comoving_volume(zmaxes).to('Mpc3').value - cosmo.comoving_volume(zmins).to('Mpc3').value
-
-    #for a1, a2, a3, a4, a5 in zip(zs[zlaes < 2.1][:10], zmins[zlaes < 2.1][:10], zmaxes[zlaes < 2.1][:10], vols[zlaes < 2.1][:10], ns[zlaes < 2.1][:10]):
-
-    #print("zs zmin zmax vols ns")
-    #for a1, a2, a3, a4, a5 in zip(zs[:10], zmins[:10], zmaxes[:10], vols[:10], ns[:10]):
-    #    print(a1, a2, a3, a4, a5)
 
     n_expected = vols*ns
 
@@ -287,8 +281,7 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     # Remove anything too low lambda_ to be detected
     prob_data_oii[zs_oii < 0.0] = 0.0
 
-    prob_data = prob_data_lae + prob_data_oii
-    #prob_data = prob_data_lae*prior_lae + prob_data_oii*prior_oii
+    prob_data = prob_data_lae*prior_lae + prob_data_oii*prior_oii
  
     # Finally the results!
     posterior_odds = (prob_data_lae*prior_lae)/(prob_data_oii*prior_oii)

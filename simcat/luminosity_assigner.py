@@ -35,7 +35,6 @@ def gamma_integral_limits(s, min_, max_):
         if any(s < -1.0):
             raise Exception("Input s must be > -1.0")
 
-
     try:
         len(s)
     except TypeError: 
@@ -46,14 +45,6 @@ def gamma_integral_limits(s, min_, max_):
     s = array(s)
     max_ = array(max_)
     min_ = array(min_)
-
-
-   # if len(s) > 1:
-   #    print(s + 1, max_, min_)
-   #    print(gamma(s+1))
-   #    print(gammainc([0.2, 0.2], [0.9, 0.98]))
-   #    print(max_)
-   #    print(gammainc((s + 1)[1:10], max_[1:10]))
 
     # Use integration by parts to prove this
     gplus1 = array(gamma(s+1))*(gammainc(s + 1, max_) - gammainc(s + 1, min_)) 
@@ -274,7 +265,6 @@ class LuminosityAssigner():
 
         #import sys
         #sys.exit(1)
-
 
         # Apply selection function if passed
         if det_frac_v_z:

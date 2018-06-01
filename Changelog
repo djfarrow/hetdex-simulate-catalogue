@@ -1,3 +1,14 @@
+2018-06-01 Daniel Farrow 
+
+   *** SPECIAL VERSION (2)  - should be improved over Leung***
+
+   * simcat/prepare_lognormal_cats.py: Switched to h=1.0
+   * simcat/bayesian_classification.py: Changed P(data) back to correct. Deals
+                                        with LF limits when integrating over
+					luminosity range. Removed uneeded
+					debugging
+   * simcat/luminosity_assigner.py: Removed debug lines
+
 2018-06-01 Daniel Farrow
 
     *** SPECIAL VERSION (1) THAT AGREES WITH LEUNG ****
