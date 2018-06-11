@@ -1,4 +1,4 @@
-2018-06-01 Daniel Farrow
+2018-06-11 Daniel Farrow
 
   * simcat/bayesian_classification.py: Switch to using wavelengths dict. Added
                                        function to return probabilities from
