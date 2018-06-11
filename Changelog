@@ -1,3 +1,16 @@
+2018-06-01 Daniel Farrow
+
+  * simcat/bayesian_classification.py: Switch to using wavelengths dict. Added
+                                       function to return probabilities from
+				       additional emission lines
+  * simcat/continuum_gen.py: Add additional emission lines to data along
+                             with suitable noise
+  * simcat/redshift_space.py: Add the OII redshift
+  * simcat/universe.py: Add the wavelengths of other emission lines
+  * tests/test_continuum_gen.py: New tests for the noisy emission lines
+  * simcat/prepare_lognormal_cats.py: Refactorized the code. Now adds other
+                                      emission lines to the catalogue
+
 2018-06-01 Daniel Farrow 
 
    *** SPECIAL VERSION (2)  - should be improved over Leung***

@@ -9,8 +9,9 @@ import os
 import pytest
 from numpy import array, linspace, trapz, square, pi
 from mpmath import gammainc as gammainc_mpmath
-from simcat.universe import get_ew_assigner, get_luminosity_assigner_oii, get_luminosity_assigner, get_cosmology
-from simcat.bayesian_classification import ew_prob, LFIntegrator, gamma_integral_limits, luminosity_posteriors, source_prob
+from simcat.universe import get_ew_assigner, get_luminosity_assigner_oii, get_luminosity_assigner, get_cosmology, wavelengths
+from simcat.bayesian_classification import (ew_prob, LFIntegrator, gamma_integral_limits, luminosity_posteriors, 
+                                            source_prob, prob_additional_line)
 
 @pytest.fixture
 def datadir():
@@ -88,7 +89,7 @@ def test_luminosity_posteriors(flux, case, z, expected, flim_file):
 
     assert pl > 0.0
     assert n > 0.0   
-    assert abs(pl - expected) < 0.01*expected
+    assert abs(pl - expected) < 0.05*expected
 
 
 
@@ -124,12 +125,32 @@ def test_lf_integrator(case, z, flim_file):
                                                          lambda_)
 
     assert abs(integrals[0] - n_per_mpc_ref) < 0.01*n_per_mpc_ref
-    
+   
 
-# 5% of posterior odds ratio and 1% of prob_lae
-@pytest.mark.parametrize("z, fluxes, ew_obs, e_ratio, e_prob_lae", [(1.9, 9e-17, 40, 1e+32, 1.0),         #     values where P(data) = P(data|LAE)*P(LAE) + P(data|OII)*P(OII)    
-                                                                    (2.48, 9e-17, 40, 6.842283, 0.52062), #     0.872486),             
-                                                                    (3.18, 9e-17, 40, 0.142097, 0.07425)  #     0.124417)
+#
+#
+# The stuff below is all tested against Andrew Leung's code
+#
+
+# 1% of additional line prob as should be near identical
+@pytest.mark.parametrize("name, line_fluxes, addl_fluxes, zoiis, epx_oii, epx_lae", [("NeIII", array([9e-17]), array([5e-17]), array([0.00450909]), 0.0029627, 7.945545488e-07),
+                                                                                     ("H_beta", array([9e-17]), array([6e-17]), array([0.01755467]), 0.1420576, 1.044719866e-13),
+                                                                                     ("OIII5007", array([9e-17]), array([1e-17]), array([0.01755467]), 1.210356811e-203, 0.02188774)
+                                                                                    ])
+
+def test_prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file, epx_oii, epx_lae):
+
+    plae, poii = prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file)
+
+    assert abs(plae[0] - epx_lae) < 0.01*epx_lae
+    assert abs(poii[0] - epx_oii) < 0.01*epx_oii
+
+
+
+# 5% of posterior odds ratio and 5% of prob_lae
+@pytest.mark.parametrize("z, fluxes, ew_obs, e_ratio, e_prob_lae", [(1.9, 9e-17, 40, 1e+32, 1.0),             
+                                                                    (2.48, 9e-17, 40, 6.842283, 0.872486),             
+                                                                    (3.18, 9e-17, 40, 0.142097, 0.124417) 
                                                                    ])  
 
 def test_source_prob(z, fluxes, ew_obs, flim_file, e_ratio, e_prob_lae):
@@ -142,7 +163,7 @@ def test_source_prob(z, fluxes, ew_obs, flim_file, e_ratio, e_prob_lae):
 
 
     assert abs(e_ratio - posterior_odds) < 0.05*e_ratio
-    assert abs(e_prob_lae - prob_lae_given_data) < 0.01*e_prob_lae
+    assert abs(e_prob_lae - prob_lae_given_data) < 0.05*e_prob_lae
   
 
 

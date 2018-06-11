@@ -11,9 +11,10 @@ Author: Daniel Farrow 2019 (parts adapted from Andrew Leung)
 from __future__ import absolute_import, print_function
 
 from numpy import pi, square, exp, array, power, zeros
+from scipy.stats import norm
 from scipy.special import gammainc, gammaincc, gamma
 from simcat.universe import (get_cosmology, get_ew_assigner, get_luminosity_assigner, 
-                             get_luminosity_assigner_oii)
+                             get_luminosity_assigner_oii, wavelengths, rel_line_strengths)
 
 from simcat.generate_snrs_from_flim_curve import read_flim_file
 from simcat.luminosity_assigner import gamma_integral_limits
@@ -65,7 +66,7 @@ class LFIntegrator(object):
             locations to integrate the LF, redshift
             set the LF parameters, zs used for 
             adding Eddington bias if flux_errors passed
-            at init
+            at init. Zs are true redshifts
         lmins, lmaxes : float array
             arrays of limits, each row corresponds
             to ra, dec and zs
@@ -88,7 +89,7 @@ class LFIntegrator(object):
         wls = (1.0 + array(zs))*lambda_
 
         # For flux limit need zs assuming LAE
-        zlaes = wls/1215.668 - 1.0
+        zlaes = wls/wavelengths["LAE"] - 1.0
 
         # Use same cosmology ad luminosity function
         cosmo = self.lf.cosmo
@@ -141,6 +142,8 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
 
     Returns
     -------
+    as, decs, zs : array
+        zs are true redshifts
     prob_flux : array
         P(flux|LF) the probability that an
         observed flux in the range 1 +- delta_l 
@@ -153,10 +156,11 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
 
     # Grab cosmology from luminosity function
     cosmo = lf.cosmo 
-
-    Ls = 4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value)*fluxes
     wl = lambda_*(1.0 + array(zs))
-    zlaes = wl/1215.668 - 1.0
+    zlaes = wl/wavelengths["LAE"] - 1.0
+
+    # Has to be LAE redshift
+    Ls = 4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value)*fluxes
 
     # Class to integrate the luminosity function  
     lf_inter = LFIntegrator(lf, flim_file)
@@ -166,13 +170,14 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
     llower = (1.0 - delta_l)*Ls
 
     # Don't let range drop below Lmin
-    llims = lf_inter.flims(zs)*(4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value))
+    llims = lf_inter.flims(zlaes)*(4.0*pi*square(cosmo.luminosity_distance(zs).to('cm').value))
     out_of_range_is = llower < llims
 
     # Set lower limit to flux limit and add missing range to upper limit
     if any(out_of_range_is):
-        lupper[out_of_range_is] = ((llims[out_of_range_is] - llower[out_of_range_is])/Ls[out_of_range_is] + 1.0 + delta_l)*Ls[out_of_range_is]
-        llower[out_of_range_is] = llims[out_of_range_is]
+        lrange = lupper[out_of_range_is] - llower[out_of_range_is]
+        lupper[out_of_range_is] = llims[out_of_range_is] + lrange
+        llower[out_of_range_is] = 1.0001*llims[out_of_range_is]
 
     lf_ints, ns = lf_inter.integrate_lf_limits(ras, decs, zs, llower, 
                                                lupper, lambda_)  
@@ -215,6 +220,64 @@ def ew_prob(ews, zs, ew_assigner):
     prob_ew = exp(-0.95*ews_rest/w0s) - exp(-1.05*ews_rest/w0s) 
 
     return prob_ew
+
+
+def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
+    """
+    Return the probability a line flux would be detected
+    for LAEs or OII emitters
+
+    XXX TODO Shouldn't there be additional scatter for the OIIs
+             due to the (possible?) scatter in relative line flux 
+             relations?
+
+    Parameters
+    ----------
+    name : str
+        name of line
+    line_fluxes : array or float
+        flux(es) of the LAE or OII candidate
+    addl_fluxes : array or float
+        flux(es) of named line
+    zoiis : array or float
+        redshift(s) assuming OII
+
+    Returns
+    -------
+    pdata_lae, pdata_oii : array
+        P(DATA|LAE), P(DATA|OII) for the
+        emission line fluxes
+    """ 
+ 
+    flims = read_flim_file(flim_file)
+    
+    # Wavelength if OII
+    lambdas_line = wavelengths[name]*(1.0 + zoiis)
+    stddevs = 0.2*flims(lambdas_line/wavelengths["LAE"] - 1.0)
+
+    # Probability line arose due to chance
+    pdata_lae = norm.cdf(1.05*addl_fluxes, 0.0, stddevs) - norm.cdf(0.95*addl_fluxes, 0.0, stddevs)  
+
+    # Probability line is OII
+    expected_flux = rel_line_strengths[name]*line_fluxes
+    pdata_oii = norm.cdf(1.05*addl_fluxes, expected_flux,  stddevs) - norm.cdf(0.95*addl_fluxes, expected_flux, stddevs)
+
+    # Leave overall probability unchanged if line out of range
+    out_of_range = (lambdas_line < 3500.0) | (lambdas_line > 5500.0)
+
+    # Array or floats passed?
+    try:
+        len(pdata_lae)
+    except TypeError as e:
+        if out_of_range:
+            pdata_lae = 1.0
+            pdata_oii = 1.0
+    else:
+        pdata_lae[out_of_range] = 1.0 
+        pdata_oii[out_of_range]  = 1.0
+
+    return pdata_lae, pdata_oii
+
 
 def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
                 addl_wavelengths, flim_file, h=0.67, extended_output=False):
@@ -259,11 +322,11 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     ews_obs = array(ews_obs)
     c_obs = array(c_obs)
 
-    zs_oii = ((zs + 1.0)*1215.668)/3727.45 - 1.0
+    zs_oii = ((zs + 1.0)*wavelengths["LAE"])/wavelengths["OII"] - 1.0
 
     # Carry out integrals of the luminosity function
-    prob_flux_oii, noiis = luminosity_posteriors(ra, dec, zs_oii, fluxes, lf_oii, 3727.45, flim_file)
-    prob_flux_lae, nlaes = luminosity_posteriors(ra, dec, zs, fluxes, lf_lae, 1215.668, flim_file)
+    prob_flux_oii, noiis = luminosity_posteriors(ra, dec, zs_oii, fluxes, lf_oii, wavelengths["OII"], flim_file)
+    prob_flux_lae, nlaes = luminosity_posteriors(ra, dec, zs, fluxes, lf_lae, wavelengths["LAE"], flim_file)
 
     # Compute the LAE/OII priors
     prior_oii = noiis/(nlaes + noiis)

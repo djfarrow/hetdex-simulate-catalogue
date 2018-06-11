@@ -3,6 +3,7 @@ Module to deal with adding redshifts
 
 """
 from numpy import sqrt, einsum
+from universe import wavelengths
 import astropy.constants as const
 
 def return_rsd_z(x, y, z, vx, vy, vz, zz):
@@ -55,11 +56,13 @@ def add_observed_redshift(table, lambda_=1215.67):
     zz_rs = return_rsd_z(table['xcart'], table['ycart'], table['zcart'],
                          table['vx'], table['vy'], table['vz'], table['z'])
 
+    # Realspace stuff
     table['z_realspace_true'] = table['z']
-    table['z_realspace'] = (table['z'] + 1.0)*(lambda_/1215.67) - 1.0
-    table['z'] = (zz_rs + 1.0)*(lambda_/1215.67) - 1.0
+    table['z_realspace'] = (table['z'] + 1.0)*(lambda_/wavelengths["LAE"]) - 1.0
 
-
-
+    # Redshift space stuff
+    table['z_redshift_space_true'] = zz_rs
+    table['zoii'] = (zz_rs + 1.0)*(lambda_/wavelengths["OII"]) - 1.0
+    table['z'] = (zz_rs + 1.0)*(lambda_/wavelengths["LAE"]) - 1.0
 
 

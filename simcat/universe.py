@@ -8,6 +8,21 @@ from astropy.cosmology import FlatLambdaCDM
 from luminosity_assigner import LuminosityAssigner
 from simcat.equivalent_width import EquivalentWidthAssigner
 
+wavelengths = { "LAE" : 1215.668,
+                "OII" : 3727.45, 
+                "NeIII" : 3869.00,
+                "H_beta" : 4861.32,
+                "OIII4959" : 4958.91,
+                "OIII5007" : 5006.84}
+
+# Values and comment from Andrew Leung code:
+# Anders_Fritze_2003.dat, metallicity one-fifth solar
+rel_line_strengths = {"NeIII" : 0.416/1.791, # relative strength to OII
+                      "H_beta" : 1./1.791, 
+                      "OIII4959" : 1.617/1.791, 
+                      "OIII5007" : 4.752/1.791}      
+
+
 def get_cosmology(h=0.67):
     """
     Return the cosmological model currently in

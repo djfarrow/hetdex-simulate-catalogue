@@ -15,13 +15,18 @@ import time
 import matplotlib.pyplot as plt
 from numpy.random import uniform
 from numpy import arange, log10, power, array, ones, zeros
-from simcat.continuum_gen import generate_matrix_of_spectra, Filter, ContinuumGenerator
+from simcat.continuum_gen import generate_matrix_of_spectra, Filter, ContinuumGenerator, add_noise_to_emission_lines
+from simcat.generate_snrs_from_flim_curve import read_flim_file
 from simcat.madau import mktaueff_array, mktaueff
 
 @pytest.fixture
 def datadir():
     """ Return a py.path.local object for the test data directory"""
     return py.path.local(os.path.dirname(__file__)).join('data')
+
+@pytest.fixture
+def flux_limits(datadir):
+    return read_flim_file( datadir.join("Line_flux_limit_5_sigma_baseline.dat").strpath)
 
 @pytest.fixture
 def r_filter_file(datadir):
@@ -42,6 +47,29 @@ def tophat_test_file(datadir):
 @pytest.fixture
 def tophat_qe_test_file(datadir):
     return datadir.join("tophat_qe.txt").strpath
+
+
+
+@pytest.mark.parametrize("lambda_rest, z, minus_99", [(4000.0, 0.0, False),
+                                                      (1500.0, 2.5, False),
+                                                      (3000.0, 2.2, True)])
+def test_add_noise_to_emission_lines(lambda_rest, z, minus_99, flux_limits):
+    """
+    Test adding noise to the emission lines returns (a)
+    different noise for different lines and (b) -99.0 when 
+    out of spectral range
+    """
+    noises = add_noise_to_emission_lines(array([1e-18, 1e-18]), array([z, z]), array([lambda_rest, lambda_rest]), 
+                                         flux_limits)
+
+    out_of_range = noises[0] < -98
+
+    assert out_of_range == minus_99
+
+    # Ensure different noise added
+    if not out_of_range:
+        assert abs(noises[0] - noises[1]) > 1e-30
+
 
 
 @pytest.mark.parametrize("f_el_nu", [1e-6, 1e-5, 1e-4])
@@ -81,7 +109,7 @@ def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
     Test continuum gen code runs
     """
 
-    elfluxes = [3e-17, 2e-16, 1e-15]    
+    elfluxes = [3e-17, 2e-17, 1e-17]    
     ews = [22.0, 18.0, 34.0]
     zs = [1.8, 2.4, 3.2]
     lambda_els = [3700.5, 4200.2, 5320.1]
@@ -89,9 +117,9 @@ def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
     filter_r = Filter(r_filter_file, qe_file, 6292.0) 
     filter_z = Filter(z_filter_file, qe_file, 9400.0)
 
-    c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z) 
-    fnus, spectra, lambda_ = c_gen.generate_fluxes(["r", "z"], elfluxes, ews, 
-                                                 lambda_els, zs, return_spectra=True)
+    c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=[4959.0, 5006] , rel_strengths=[1.0, 2.0]) 
+    fnus, addl_elfluxes, spectra, lambda_ = c_gen.generate_fluxes(["r", "z"], elfluxes, ews, 
+                                                                  lambda_els, zs, return_spectra=True)
 
 
     print("Flux in ergs (10^-29 micro-Janskys):", fnus)
@@ -99,9 +127,12 @@ def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
     if plot: 
         erg_to_micro_jansky = 1e29
         spectra *= erg_to_micro_jansky
-        plt.plot(lambda_, spectra[0,:], 'k-')
-        plt.plot(lambda_, spectra[1,:], 'r--')
-        plt.plot(lambda_, spectra[2,:], 'g:')
+        plt.plot(lambda_, spectra[0,:], 'k-', label="z={:2.1f}".format(zs[0]))
+        plt.plot(lambda_, spectra[1,:], 'r--', label="z={:2.1f}".format(zs[1]))
+        plt.plot(lambda_, spectra[2,:], 'g:', label="z={:2.1f}".format(zs[2]))
+        plt.xlabel("Wavelength (Angstrom)")
+        plt.ylabel("Spectra (micro Janskys)")
+        plt.legend(loc="best")
         plt.show()
 
 
@@ -170,10 +201,12 @@ def test_emission_line_addition_subs(nobj, nsubs, r_filter_file, z_filter_file, 
 
     # Compute the fluxes with subs
     c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, seed_=42)
-    fluxes_out_nsub = c_gen.generate_fluxes(["r"], elfluxes, ews,
-                                            lambda_els, zs, nsubs=nsubs)["r"]
+    fluxes_out_nsub, addl_el_fluxes = c_gen.generate_fluxes(["r"], elfluxes, ews,
+                                                            lambda_els, zs, nsubs=nsubs)
+    fluxes_out_nsub = fluxes_out_nsub["r"]
 
-    fluxes_out = c_gen.generate_fluxes(["r"], elfluxes, ews, lambda_els, zs)["r"]
+    fluxes_out, addl_el_fluxes = c_gen.generate_fluxes(["r"], elfluxes, ews, lambda_els, zs)
+    fluxes_out = fluxes_out["r"]
 
     print(fluxes_out)
     print(fluxes_out_nsub)

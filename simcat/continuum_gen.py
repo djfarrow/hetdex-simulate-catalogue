@@ -9,10 +9,11 @@ Daniel Farrow (MPE)
 from scipy.interpolate import interp1d
 from numpy.random import normal, seed
 from numpy import (loadtxt, log10, arange, tile, multiply, divide, ones, 
-                   transpose, power, exp, array, sqrt, pi, log, sum, concatenate)
+                   transpose, power, exp, array, sqrt, pi, log, sum, zeros, concatenate)
 from astropy import constants as const
 from astropy.table import Table
 from simcat.madau import mktaueff_array
+from simcat.universe import wavelengths
 
 class Filter(object):
     """
@@ -114,6 +115,43 @@ class Filter(object):
 
         return self.filter_trans(wl)*self.efficiency(wl)
 
+def add_noise_to_emission_lines(fluxes, z, lambda_rest, flux_limits, snr_cut=5.0):
+    """
+    Add noise to an emission line. If outside
+    of spectrograph range return -99.0.
+
+    Parameters
+    ----------
+    fluxes : array
+        the fluxes of the emission lines
+    z : array
+        redshifts of emission lines
+    lambda_rest : float
+        rest wavelength of EL
+    flux_limit : callable
+        when called with redshift returns
+        N-sigma flux limit
+    snr_cut : float
+        the SNR cut corresponding to the
+        flux limit
+
+    Returns
+    -------
+    fluxes : array
+        noisy fluxes for the emission line
+
+    """
+    lambda_el_obs = lambda_rest*(1.0 + z) 
+    noise_levels = (1.0/snr_cut)*flux_limits(lambda_el_obs/wavelengths["LAE"] - 1.0)
+    noises = noise_levels*normal(size=len(z))
+ 
+    fluxes += noises
+    
+    # Out of spectrograph range
+    fluxes[noise_levels < 1e-30] = -99.0   
+
+    return fluxes
+
 
 class ContinuumGenerator(object):
     """
@@ -134,8 +172,8 @@ class ContinuumGenerator(object):
         Copied to filter dict under 'z'
     other_els : array (optional)
         option to specify array of
-        other emission lines associated
-        with that line
+        rest wavelengths of other emission lines associated
+        with that line 
     rel_strengths : array (optional)  
         relative strengths of emission
         lines passed with other_els
@@ -170,10 +208,6 @@ class ContinuumGenerator(object):
 
         seed(seed=seed_)
 
-#
-#             rel_strength   = np.array([0.416, 1., 1.617, 4.752])/1.791      ## Anders_Fritze_2003.dat, metallicity one-fifth solar
-            #rel_strength   = np.array([0.300, 1., 1.399, 4.081])/3.010      ## (05-06-15) Anders_Fritze_2003.dat, metallicity 0.5-2 in solar units
-#
 
     def _generate_fluxes_worker(self, bands, elflux, ew, lambda_el, zs, wl_bin_size=10.0, 
                                 return_spectra=False):
@@ -200,6 +234,10 @@ class ContinuumGenerator(object):
         -------
         band_averaged_fnu : dict
             for each band fnu in ergs/s/cm^-2/Hz
+        addl_emission_line_fluxes : array
+            a dictionary of emission line fluxes,
+            indexed by the rest wavelength of the emission
+            line 
         continua_fnu : array
             a 2D array where every row is 
             fnu in [erg/s/cm^2/Hz]
@@ -254,16 +292,20 @@ class ContinuumGenerator(object):
         band_averaged_fnu = {}
         mags = {}
 
-        if self.other_els:
-            for wl_el_cen, rel_strength in zip(self.other_els, self.rel_strengths):
-                other_el_dict = self.compute_el_fluxes_in_bands(wl_el_cen*(1.0 + zs), self.rel_strengths*elflux, bands)
+        addl_emission_line_fluxes = None
+        if type(self.other_els) != type(None):
+            addl_emission_line_fluxes = zeros((len(self.other_els), len(zs))) 
+            for i, (wl_el_cen, rel_strength) in enumerate(zip(self.other_els, self.rel_strengths)):
 
+                addl_emission_line_fluxes[i,:] = rel_strength*elflux
+                other_el_dict = self.compute_el_fluxes_in_bands(wl_el_cen*(1.0 + zs), addl_emission_line_fluxes[i,:], bands)
+                
                 # Add emission line flux to continuum
                 for band in bands:
-                    if band in flamda_sums:
-                        flamda_sums[band] += other_el_dict[band]
+                    if band in flambda_sums:
+                        flambda_sums[band] += other_el_dict[band]
                     else: 
-                        flamda_sums[band] = other_el_dict[band]
+                        flambda_sums[band] = other_el_dict[band]
 
         # Now apply the bandpasses and compute the flux
         for band in bands:
@@ -273,8 +315,8 @@ class ContinuumGenerator(object):
 
             continua_plus_trans = multiply(trans, continua) 
             reference_plus_trans_band = multiply(trans, ref_matrix)
-     
-            if self.other_els:
+    
+            if type(self.other_els) != type(None): 
                 flambda_sums[band] +=  wl_bin_size*sum(continua_plus_trans*wls, axis=1)
             else:
                 flambda_sums[band] =  wl_bin_size*sum(continua_plus_trans*wls, axis=1)
@@ -292,9 +334,9 @@ class ContinuumGenerator(object):
  
         if return_spectra:
             continua_fnu = multiply(continua, wls*wls)/const.c.to('angstrom/s').value
-            return band_averaged_fnu, continua_fnu, wls
+            return band_averaged_fnu, addl_emission_line_fluxes, continua_fnu, wls
         else:
-            return band_averaged_fnu
+            return band_averaged_fnu, addl_emission_line_fluxes
 
 
     def generate_fluxes(self, bands, elflux, ew, lambda_el, zs, wl_bin_size=10.0,
@@ -312,6 +354,8 @@ class ContinuumGenerator(object):
             magnitude bands to return
         elflux : float
             emission line flux in erg/s/cm^2 (noise free)
+        zs : array
+            the source redshift
         ew : float
             Equivalent width in Angstrom (noise free)
         lambda_el : float
@@ -330,6 +374,10 @@ class ContinuumGenerator(object):
         -------
         band_averaged_fnu : dict
             for each band fnu in ergs/s/cm^-2/Hz
+        addl_emission_line_fluxes : array
+            a dictionary of emission line fluxes,
+            indexed by the rest wavelength of the emission
+            line
         continua_fnu : array
             a 2D array where every row is 
             fnu in [erg/s/cm^2/Hz]
@@ -351,7 +399,9 @@ class ContinuumGenerator(object):
         bins = sub_size*arange(nsubs)
         bins[-1] = nobj
         first = True
-  
+ 
+        addl_emission_line_fluxes = {}
+ 
         for sub, (ilow, ihigh) in enumerate(zip(bins[0:-1], bins[1:]),1):
             print("Processing part {:d} of {:d}".format(sub, nsubs))
 
@@ -361,11 +411,18 @@ class ContinuumGenerator(object):
             tzs = zs[ilow:ihigh]
 
             # Run for this bit 
-            tband_averaged_fnu = self._generate_fluxes_worker(bands, telflux, tew, tlambda_el, tzs, wl_bin_size=wl_bin_size,
-                                                              return_spectra=False)            
+            tband_averaged_fnu, taddl_emission_line_fluxes = self._generate_fluxes_worker(bands, telflux, tew, tlambda_el, tzs, wl_bin_size=wl_bin_size,
+                                                                                         return_spectra=False)            
 
 
             # Concatenate output
+            if type(self.other_els) != type(None):
+                for el_wl, el_fluxes in zip(self.other_els, taddl_emission_line_fluxes):
+                    if first:
+                        addl_emission_line_fluxes[el_wl] = array(el_fluxes)
+                    else:
+                        addl_emission_line_fluxes[el_wl] = concatenate((addl_emission_line_fluxes[el_wl], array(el_fluxes)))
+
             for band in bands:
                 if first:
                     band_averaged_fnu[band] = tband_averaged_fnu[band]
@@ -373,7 +430,7 @@ class ContinuumGenerator(object):
                     band_averaged_fnu[band] = concatenate((band_averaged_fnu[band], tband_averaged_fnu[band]))
             first = False
 
-        return band_averaged_fnu
+        return band_averaged_fnu, addl_emission_line_fluxes
 
 
 
