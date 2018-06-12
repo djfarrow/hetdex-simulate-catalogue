@@ -22,6 +22,8 @@ from simcat.luminosity_assigner import gamma_integral_limits
 class TooFaintForLimitsException(Exception):
     pass
 
+class NegativeProbException(Exception):
+    pass
 
 class LFIntegrator(object):
     """
@@ -185,6 +187,12 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
     # P(flux|LF)
     prob_flux = lf_ints/ns
 
+    if any(prob_flux < 0.0):
+        dodges_is = prob_flux < 0.0
+        print("L_lower  L_upper  LF_Integral  Norm")
+        print(llower[dodges_is], lupper[dodges_is], lf_ints[dodges_is], ns[dodges_is])
+        raise NegativeProbException("The probability here is negative!")
+
     # Now derive the expected number of sources in the wavelength slices
     zmins = (wl - 4.0)/lambda_ - 1.0
     zmaxes = (wl + 4.0)/lambda_ - 1.0
@@ -219,6 +227,10 @@ def ew_prob(ews, zs, ew_assigner):
     ews_rest = ews/(1.0 + zs)
     prob_ew = exp(-0.95*ews_rest/w0s) - exp(-1.05*ews_rest/w0s) 
 
+    # Deal with negative EW as in Leung+ , negative EW only for
+    # really noisey continuum values which should be for LAEs
+    prob_ew[ews_rest < 0.0] = 1.0
+   
     return prob_ew
 
 
@@ -262,8 +274,8 @@ def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
     expected_flux = rel_line_strengths[name]*line_fluxes
     pdata_oii = norm.cdf(1.05*addl_fluxes, expected_flux,  stddevs) - norm.cdf(0.95*addl_fluxes, expected_flux, stddevs)
 
-    # Leave overall probability unchanged if line out of range
-    out_of_range = (lambdas_line < 3500.0) | (lambdas_line > 5500.0)
+    # Leave overall probability unchanged if line out of range or not measured
+    out_of_range = (stddevs < 1e-30) | (addl_fluxes < -98)
 
     # Array or floats passed?
     try:
@@ -274,13 +286,13 @@ def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
             pdata_oii = 1.0
     else:
         pdata_lae[out_of_range] = 1.0 
-        pdata_oii[out_of_range]  = 1.0
+        pdata_oii[out_of_range] = 1.0
 
     return pdata_lae, pdata_oii
 
 
 def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
-                addl_wavelengths, flim_file, h=0.67, extended_output=False):
+                addl_line_names, flim_file, h=0.67, extended_output=False):
     """
     Return P(LAE|DATA)/P(DATA) and P(DATA|LAE)P(LAE)/(P(DATA|OII)P(OII)) given 
     input information about the sources
@@ -292,8 +304,15 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
         widths and colours of the sources
     which_color : str
         which colour is given 
-    addl_fluxes, addl_wavelengths : dunno yet
-        XXX fill in
+    addl_fluxes : 2D array
+        each i of addl_fluxes[i, :] should correspond,
+        in order, to the fluxes measured for each source
+        for the emission line named at position i in
+        addl_line_names. To not use set to None (not an
+        array!)
+    addl_line_names : array
+        names of emission lines stored in addl_fluxes. To
+        not use set to None (not an array!)
     flim_file : str
         file containing the flux limits 
     h : float
@@ -336,10 +355,18 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     prob_ew_lae = ew_prob(ews_obs, zs, lae_ew)
     prob_ew_oii = ew_prob(ews_obs, zs_oii, oii_ew)
 
+    # Add additional lines to classification probability
+    prob_lines_lae = 1.0
+    prob_lines_oii = 1.0
+    if type(addl_line_names) != type(None):
+        for line_name, taddl_fluxes in zip(addl_line_names, addl_fluxes[:]):
+            tprob_lines_lae, tprob_lines_oii =prob_additional_line(line_name, fluxes, taddl_fluxes, zs_oii, flim_file)
+            prob_lines_lae *= tprob_lines_lae
+            prob_lines_oii *= tprob_lines_oii
 
     # P(DATA|LAE), P(DATA|OII)
-    prob_data_lae = prob_ew_lae*prob_flux_lae
-    prob_data_oii = prob_flux_oii*prob_ew_oii
+    prob_data_lae = prob_ew_lae*prob_flux_lae*prob_lines_lae
+    prob_data_oii = prob_flux_oii*prob_ew_oii*prob_lines_oii
 
     # Remove anything too low lambda_ to be detected
     prob_data_oii[zs_oii < 0.0] = 0.0
@@ -353,6 +380,13 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     # Not a chance it OII
     posterior_odds[(prior_oii < 1e-16) | (prob_data_oii < 1e-16)] = 1e32
     prob_lae_given_data[(prior_oii < 1e-16) | (prob_data_oii < 1e-16)] = 1.0
+
+    if any(prob_lae_given_data < 0.0):
+        dogdy_is = prob_lae_given_data < 0.0
+        print(prob_lae_given_data[dodgy_is], prob_data_lae[dodgy_is], prob_data_oii[dodgy_is], 
+              prior_lae[dodgy_is], prior_oii[dodgy_is])
+        raise NegativeProbException("The probability here is negative!")
+
 
     if not extended_output:
         return posterior_odds, prob_lae_given_data

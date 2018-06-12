@@ -1,3 +1,10 @@
+2018-06-12 Daniel Farrow
+
+  * simcat/bayesian_classification.py: Added information from other emission
+  lines, deal with EW_OBS < 0.0 objects
+  * simcat/prepare_lognormal_cats.py: Add other emission lines 
+  * tests/test_bayesian.py: Tests of adding other emission lines
+
 2018-06-11 Daniel Farrow
 
   * simcat/bayesian_classification.py: Switch to using wavelengths dict. Added

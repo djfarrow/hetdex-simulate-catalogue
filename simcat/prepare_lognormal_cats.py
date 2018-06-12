@@ -189,13 +189,14 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
 
     table["rz_fnu_ratio"] = fluxes["r"]/fluxes["z"]
 
-    for el_name in addl_el_names:
+    if type(addl_el_names) != type(None):
+        for el_name in addl_el_names:
+        
+            el_wl = wavelengths[el_name]
     
-        el_wl = wavelengths[el_name]
-
-        # Add noise - observed redshift always for OII as for LAE
-        # we want to probability the lines appear by chance in the correct location for OII
-        table[el_name] =  add_noise_to_emission_lines(addl_emission_lines[el_wl], table["zoii"], el_wl, flux_limits)
+            # Add noise - observed redshift always for OII as for LAE
+            # we want to probability the lines appear by chance in the correct location for OII
+            table[el_name] =  add_noise_to_emission_lines(addl_emission_lines[el_wl], table["zoii"], el_wl, flux_limits)
 
     # Compute flux limit (assuming LAE)
     g_flambda = table["g_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs) 
@@ -232,6 +233,10 @@ def prepare_lognormal_catalogue(args = None):
     addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"]
     other_els = array([wavelengths[x] for x in addl_el_names])
     rel_strengths = array([rel_line_strengths[x] for x in addl_el_names])
+
+    # Uncomment to turn off emission lines
+    #addl_el_names = None
+    #other_els = None
 
     # Set up imaging survey to add realistic noise
     im_survey = ImagingSurvey()
@@ -374,20 +379,26 @@ def prepare_lognormal_catalogue(args = None):
     # Add equivalent widths if requested
     if opts.add_ew:
         table = table[detected]
+        print("Adding the following additional emission lines: ", addl_el_names)
         add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_el_names)
 
-        # Add P_LAE to catalogue
-        
+        # Add P_LAE to catalogue 
         print("Carrying out Bayesian classification")
+
+        if type(addl_el_names) != type(None):
+            addl_fluxes = array([table[x] for x in addl_el_names])
+        else:
+            addl_fluxes = None
+
         if not opts.extended_output:
             table["lae_OII_odds_ratio"], table["PLAE"],   = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
-                                                                        table["EW_OBS"], [None]*len(table), None, None,
-                                                                        None, conf.get('Simulation', 'flux_limits'), h=h) 
+                                                                        table["EW_OBS"], [None]*len(table), None, addl_fluxes,
+                                                                        addl_el_names, conf.get('Simulation', 'flux_limits'), h=h) 
         else:
             table["lae_OII_odds_ratio"], table["PLAE"], table["pdata_lae"], table["pdata_oii"], table["prior_lae"], table["prior_oii"]  = \
                                                               source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
-                                                                          table["EW_OBS"], [None]*len(table), None, None,
-                                                                          None, conf.get('Simulation', 'flux_limits'), h=h, extended_output=True) 
+                                                                          table["EW_OBS"], [None]*len(table), None, addl_fluxes,
+                                                                          addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, extended_output=True) 
  
     table.write(opts.outname)
 

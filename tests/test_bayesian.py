@@ -147,24 +147,38 @@ def test_prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file, 
 
 
 
-# 5% of posterior odds ratio and 5% of prob_lae
-@pytest.mark.parametrize("z, fluxes, ew_obs, e_ratio, e_prob_lae", [(1.9, 9e-17, 40, 1e+32, 1.0),             
-                                                                    (2.48, 9e-17, 40, 6.842283, 0.872486),             
-                                                                    (3.18, 9e-17, 40, 0.142097, 0.124417) 
+# 5% of posterior odds ratio and 5% of prob_lae 
+@pytest.mark.parametrize("z, fluxes, ew_obs, addl_fluxes, addl_names, e_ratio, e_prob_lae", 
+                                                                   [
+                                                                    (1.9, 9e-17, 40, None, None, 1e+32, 1.0),             
+                                                                    (2.48, 9e-17, 40, None, None, 6.842283, 0.872486),             
+                                                                    (3.18, 9e-17, 40, None, None, 0.142097, 0.124417), 
+                                                                    (2.08, 9e-17, 40, [[5e-17]], ["NeIII"], 7.36571, 0.88046),             
+                                                                    (2.12, 9e-17, 40, [[6e-17]], ["H_beta"], 1.555e-09, 1.555e-09),             
+                                                                    (2.08, 9e-17, 40, [[7e-17], [9e-17*4.752/1.791]], ["OIII4959", "OIII5007"], 0.0, 0.0) 
                                                                    ])  
 
-def test_source_prob(z, fluxes, ew_obs, flim_file, e_ratio, e_prob_lae):
+def test_source_prob(z, fluxes, ew_obs, flim_file, addl_fluxes, addl_names, e_ratio, e_prob_lae):
     """
     Test source probability
     """
+    
+    if type(addl_names) != type(None):
+        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], [fluxes], [ew_obs], None, None, array(addl_fluxes), array(addl_names),
+                                                          flim_file, h=0.7)  
+    else:
+        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], [fluxes], [ew_obs], None, None, None, None,
+                                                          flim_file, h=0.7)  
 
-    posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], [fluxes], [ew_obs], [None],[None],[None],
-                                                      [None], flim_file, h=0.7)  
+    if e_ratio > 1e-40 : 
+        assert abs(e_ratio - posterior_odds) < 0.05*e_ratio
+    else:
+        assert posterior_odds < 1e-40
 
-
-    assert abs(e_ratio - posterior_odds) < 0.05*e_ratio
-    assert abs(e_prob_lae - prob_lae_given_data) < 0.05*e_prob_lae
-  
+    if e_prob_lae > 0.0:
+        assert abs(e_prob_lae - prob_lae_given_data) < 0.05*e_prob_lae
+    else:
+        assert prob_lae_given_data < 1e-40  
 
 
 
