@@ -16,7 +16,7 @@ from scipy.interpolate import interp1d
 
 class EquivalentWidthAssigner(object):
     """
-    Generate equivalent widths from
+    Generate rest frame equivalent widths from
     an analytical perscription. Does
     linear interpolation with redshift
     with the different w0 values
@@ -102,7 +102,7 @@ class EquivalentWidthAssigner(object):
 
     def gen_ews(self, zin):
         """
-        Generate EWs for input
+        Generate rest-frame EWs for input
         redshifts
 
         Parameters

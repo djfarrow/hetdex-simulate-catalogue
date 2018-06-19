@@ -172,8 +172,8 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
     lambda_obs = wavelengths["LAE"]*(1.0 + table["z"]) 
 
     print("Generating equivalent widths")
-    # Base off of treu redshift?
-    table["EW_TRUE"] = ew.gen_ews(table["z_redshift_space_true"]) 
+    # Base off of true redshift? Convert to observed-frame redshift
+    table["EW_TRUE"] = ew.gen_ews(table["z_redshift_space_true"])*(1.0 + table["z_redshift_space_true"])
 
     print("Generating continuum fluxes!")
     fluxes, addl_emission_lines = c_gen.generate_fluxes(["g", "r", "z"], table["flux"], table["EW_TRUE"],
@@ -329,6 +329,9 @@ def prepare_lognormal_catalogue(args = None):
     zhigh = conf.getfloat('Simulation', 'zhigh')
     sel = (table["z"] > zlow) & (table["z"] < zhigh)
     table = table[sel]
+
+    if len(table) == 0: 
+        raise Exception("No objects survived the redshift cut!")
 
     print("Setting correct number density")
     sel = lassigner.return_set_with_correct_ndensity(table["z_realspace_true"], table["ndens"])

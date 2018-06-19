@@ -10,7 +10,8 @@ Author: Daniel Farrow 2019 (parts adapted from Andrew Leung)
 
 from __future__ import absolute_import, print_function
 
-from numpy import pi, square, exp, array, power, zeros
+from numpy import pi, square, exp, array, power, zeros, ones, isnan
+from astropy.table import Table
 from scipy.stats import norm
 from scipy.special import gammainc, gammaincc, gamma
 from simcat.universe import (get_cosmology, get_ew_assigner, get_luminosity_assigner, 
@@ -116,16 +117,16 @@ class LFIntegrator(object):
 
             # Integrate gamma function
             range_integrals = zeros(len(alphas))
-            norms = zeros(len(alphas))
+            norms = -99.0*ones(len(alphas))
 
+            # Sources out of range
             undetectable = (llims < 0.1) | (zs < 0.0)
-            detectable = (llims >= 0.1) & (zs > 0.0)
-            range_integrals[undetectable] = 0.0
-            norms[undetectable] = 1e32
+            
+            # Sources that are too bright to be likely candidates
+            # (otherwise Gamma integral fails)
+            undetectable = undetectable | (lmins/lstars >= 25.0)
+            detectable = (llims >= 0.1) & (zs >= 0.0)
 
-            range_integrals[detectable] = phistars[detectable]*gamma_integral_limits(alphas[detectable] + 1.0,  
-                                                                                     (lmins/lstars)[detectable], 
-                                                                                     (lmaxes/lstars)[detectable])
             # Get lmax from lf
             lmaxes_for_norm = self.lf.return_lmax_at_z(zs)
 
@@ -133,14 +134,24 @@ class LFIntegrator(object):
             norms[detectable] = phistars[detectable]*gamma_integral_limits(alphas[detectable] + 1,
                                                                            (llims/lstars)[detectable], 
                                                                            (1000*lmaxes_for_norm/lstars)[detectable])
+            # Too bright to be likely 
+            not_too_bright_det =  (lmins/lstars < 25.0) & detectable
+               
+            range_integrals[not_too_bright_det] = phistars[not_too_bright_det]*gamma_integral_limits(alphas[not_too_bright_det] + 1.0,  
+                                                                                     (lmins/lstars)[not_too_bright_det], 
+                                                                                     (lmaxes/lstars)[not_too_bright_det])
+            # Correct n-density for the EW
+            if self.lf.ew_assigner:
+                norms[detectable] *= self.lf.ew_assigner.classification_correction(zs[detectable])
+                range_integrals[not_too_bright_det] *= self.lf.ew_assigner.classification_correction(zs[not_too_bright_det])
 
             return range_integrals, norms
         else:
             raise NotImplementedError()           
 
-def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l = 0.05):
+def luminosity_likelihoods(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l = 0.05):
     """
-    Return posteriors and priors related to the flux of the object.
+    Return likelihoods and priors related to the flux of the object.
 
     Returns
     -------
@@ -184,13 +195,26 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
     lf_ints, ns = lf_inter.integrate_lf_limits(ras, decs, zs, llower, 
                                                lupper, lambda_)  
 
+   # ns_lf_interpo = lf.n_function(zs)
+   # table = Table([zs, ns, ns_lf_interpo], names=['zs', 'ns', 'ns_lf_interp'])
+ 
+   # try:
+   #     table.write("ndensity_comparisons.fits")
+   # except IOError as e:
+   #     table.write("ndensity_comparisons_lae.fits")
+
+
     # P(flux|LF)
     prob_flux = lf_ints/ns
 
+    # Undetectable stuff
+    prob_flux[ns < -98] = 0.0
+    ns[ns < -98] = 0.0
+
     if any(prob_flux < 0.0):
         dodges_is = prob_flux < 0.0
-        print("L_lower  L_upper  LF_Integral  Norm")
-        print(llower[dodges_is], lupper[dodges_is], lf_ints[dodges_is], ns[dodges_is])
+        print("zs, L_lower  L_upper  LF_Integral  Norm")
+        print(zs[dodges_is], llower[dodges_is], lupper[dodges_is], lf_ints[dodges_is], ns[dodges_is])
         raise NegativeProbException("The probability here is negative!")
 
     # Now derive the expected number of sources in the wavelength slices
@@ -204,7 +228,7 @@ def luminosity_posteriors(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_l
 
 def ew_prob(ews, zs, ew_assigner):
     """
-    Return P(EW|EW_FUNCTION), the probability
+    Return P(EW|EW_FUNCTION), the likelihood
     an equivalent width +- 5% 
     was drawn from an particular EW 
     distribution
@@ -229,7 +253,7 @@ def ew_prob(ews, zs, ew_assigner):
 
     # Deal with negative EW as in Leung+ , negative EW only for
     # really noisey continuum values which should be for LAEs
-    prob_ew[ews_rest < 0.0] = 1.0
+    #prob_ew[ews_rest < 0.0] = 1.0
    
     return prob_ew
 
@@ -267,12 +291,27 @@ def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
     lambdas_line = wavelengths[name]*(1.0 + zoiis)
     stddevs = 0.2*flims(lambdas_line/wavelengths["LAE"] - 1.0)
 
+    max_ = 1.05*addl_fluxes
+    min_ = 0.95*addl_fluxes
+
+    # If negative, swap limits
+    try:
+        len(addl_fluxes)
+    except TypeError as e:
+        if addl_fluxes < 0:
+            min_ = 1.05*addl_fluxes
+            max_ = 0.95*addl_fluxes
+    else:
+        ltzero = addl_fluxes < 0.0
+        min_[ltzero] = 1.05*addl_fluxes[ltzero]
+        max_[ltzero] = 0.95*addl_fluxes[ltzero]
+
     # Probability line arose due to chance
-    pdata_lae = norm.cdf(1.05*addl_fluxes, 0.0, stddevs) - norm.cdf(0.95*addl_fluxes, 0.0, stddevs)  
+    pdata_lae = norm.cdf(max_, 0.0, stddevs) - norm.cdf(min_, 0.0, stddevs)  
 
     # Probability line is OII
     expected_flux = rel_line_strengths[name]*line_fluxes
-    pdata_oii = norm.cdf(1.05*addl_fluxes, expected_flux,  stddevs) - norm.cdf(0.95*addl_fluxes, expected_flux, stddevs)
+    pdata_oii = norm.cdf(max_, expected_flux,  stddevs) - norm.cdf(min_, expected_flux, stddevs)
 
     # Leave overall probability unchanged if line out of range or not measured
     out_of_range = (stddevs < 1e-30) | (addl_fluxes < -98)
@@ -292,7 +331,7 @@ def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
 
 
 def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
-                addl_line_names, flim_file, h=0.67, extended_output=False):
+                addl_line_names, flim_file, h=0.67, extended_output=False, oii_zlim=0.05):
     """
     Return P(LAE|DATA)/P(DATA) and P(DATA|LAE)P(LAE)/(P(DATA|OII)P(OII)) given 
     input information about the sources
@@ -317,6 +356,10 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
         file containing the flux limits 
     h : float
         Hubbles constant
+    extended_output : bool
+        Return extended output
+    oii_zlim : float
+       the lower redshift limit to detect OII
 
     Returns
     -------
@@ -344,8 +387,10 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     zs_oii = ((zs + 1.0)*wavelengths["LAE"])/wavelengths["OII"] - 1.0
 
     # Carry out integrals of the luminosity function
-    prob_flux_oii, noiis = luminosity_posteriors(ra, dec, zs_oii, fluxes, lf_oii, wavelengths["OII"], flim_file)
-    prob_flux_lae, nlaes = luminosity_posteriors(ra, dec, zs, fluxes, lf_lae, wavelengths["LAE"], flim_file)
+    print('Computing OII posteriors')
+    prob_flux_oii, noiis = luminosity_likelihoods(ra, dec, zs_oii, fluxes, lf_oii, wavelengths["OII"], flim_file)
+    print('Computing LAE posteriors')
+    prob_flux_lae, nlaes = luminosity_likelihoods(ra, dec, zs, fluxes, lf_lae, wavelengths["LAE"], flim_file)
 
     # Compute the LAE/OII priors
     prior_oii = noiis/(nlaes + noiis)
@@ -355,38 +400,54 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     prob_ew_lae = ew_prob(ews_obs, zs, lae_ew)
     prob_ew_oii = ew_prob(ews_obs, zs_oii, oii_ew)
 
+    # Deal with negative and huge EW as in Leung+ , negative or huge EW only for
+    # really noisey continuum values which should be for LAEs
+    prob_ew_lae[(ews_obs < 0.0) | (ews_obs > 5000.0)] = 1.0
+    prob_ew_oii[(ews_obs < 0.0) | (ews_obs > 5000.0)] = 0.0  
+
     # Add additional lines to classification probability
     prob_lines_lae = 1.0
     prob_lines_oii = 1.0
     if type(addl_line_names) != type(None):
         for line_name, taddl_fluxes in zip(addl_line_names, addl_fluxes[:]):
-            tprob_lines_lae, tprob_lines_oii =prob_additional_line(line_name, fluxes, taddl_fluxes, zs_oii, flim_file)
+            tprob_lines_lae, tprob_lines_oii = prob_additional_line(line_name, fluxes, taddl_fluxes, zs_oii, flim_file)
+
+            if any(tprob_lines_lae < 0.0) or any(tprob_lines_oii < 0.0):
+                dodgy_is = tprob_lines_lae < 0.0
+                print(tprob_lines_lae[dodgy_is], fluxes[dodgy_is], taddl_fluxes[dodgy_is], zs_oii[dodgy_is], line_name)
+                raise NegativeProbException("The probability here is negative!")
+
             prob_lines_lae *= tprob_lines_lae
             prob_lines_oii *= tprob_lines_oii
 
     # P(DATA|LAE), P(DATA|OII)
     prob_data_lae = prob_ew_lae*prob_flux_lae*prob_lines_lae
     prob_data_oii = prob_flux_oii*prob_ew_oii*prob_lines_oii
+   
+    # Remove anything with too low an OII redshift
+    prob_data_oii[zs_oii < oii_zlim] = 0.0
+    prior_oii[zs_oii < oii_zlim] = 0.0
+    prior_lae[zs_oii < oii_zlim] = 1.0    
 
-    # Remove anything too low lambda_ to be detected
-    prob_data_oii[zs_oii < 0.0] = 0.0
+    prob_data = prob_data_lae*prior_lae + prob_data_oii*prior_oii 
+    #prob_data = prob_data_lae + prob_data_oii
 
-    prob_data = prob_data_lae*prior_lae + prob_data_oii*prior_oii
- 
     # Finally the results!
     posterior_odds = (prob_data_lae*prior_lae)/(prob_data_oii*prior_oii)
     prob_lae_given_data = prob_data_lae*prior_lae/prob_data
 
-    # Not a chance it OII
-    posterior_odds[(prior_oii < 1e-16) | (prob_data_oii < 1e-16)] = 1e32
-    prob_lae_given_data[(prior_oii < 1e-16) | (prob_data_oii < 1e-16)] = 1.0
-
-    if any(prob_lae_given_data < 0.0):
-        dogdy_is = prob_lae_given_data < 0.0
+    # XXX to do Convert this to a warning?
+    if any(prob_lae_given_data < 0.0) or any(isnan(prob_lae_given_data)):
+        dodgy_is = (prob_lae_given_data < 0.0) | isnan(prob_lae_given_data)
         print(prob_lae_given_data[dodgy_is], prob_data_lae[dodgy_is], prob_data_oii[dodgy_is], 
-              prior_lae[dodgy_is], prior_oii[dodgy_is])
-        raise NegativeProbException("The probability here is negative!")
+              prior_lae[dodgy_is], prior_oii[dodgy_is], prob_ew_lae[dodgy_is], prob_ew_oii[dodgy_is],
+              ews_obs[dodgy_is], prob_lines_lae[dodgy_is], prob_lines_oii[dodgy_is], zs_oii[dodgy_is])
+        raise NegativeProbException("""The probability here is negative or NAN! Could be low-z OII (z<0.05) or weird 
+                                       source neither OII or LAE!""")
 
+    # Not a chance it OII
+    posterior_odds[(prior_oii < 1e-80) | (prob_data_oii < 1e-80)] = 1e32
+    prob_lae_given_data[(prior_oii < 1e-80) | (prob_data_oii < 1e-80)] = 1.0
 
     if not extended_output:
         return posterior_odds, prob_lae_given_data

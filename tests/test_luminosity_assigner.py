@@ -49,7 +49,7 @@ def test_number_density(z, lfname):
     n_per_mpc = lassigner.return_n_at_z(z)
     n_per_mpc_interp = lassigner.n_with_completeness(z)
 
-    # within 2% of truth?
+    # within 1% of truth?
     assert abs(n_per_mpc/n_per_mpc_ref - 1.0) < 0.01
     assert abs(n_per_mpc_interp/n_per_mpc_ref - 1.0) < 0.01
 

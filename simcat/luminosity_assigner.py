@@ -7,6 +7,9 @@ import numpy.random as rand
 from astropy.table import Table
 from scipy.special import gammainc, gammaincc, gamma
 
+class TooLargeForGammaException(Exception):
+    pass
+
 def gamma_integral_limits(s, min_, max_):
     """
     Integrate a gamm function between  
@@ -46,8 +49,11 @@ def gamma_integral_limits(s, min_, max_):
     max_ = array(max_)
     min_ = array(min_)
 
+    if any(min_ > 25.0):
+        raise TooLargeForGammaException("This routine only works for min < 25.0")
+
     # Use integration by parts to prove this
-    gplus1 = array(gamma(s+1))*(gammainc(s + 1, max_) - gammainc(s + 1, min_)) 
+    gplus1 = array(gamma(s+1))*(gammainc(s + 1, max_) - gammainc(s + 1, min_))
     gplus1 += power(max_, s)*exp(-1.0*array(max_))
     gplus1 -= power(min_, s)*exp(-1.0*array(min_))
 

@@ -1,3 +1,19 @@
+2018-06-19 Daniel Farrow
+
+   * simcat/bayesian_classification.py: Swap flux limit around in integral
+       when other EL has negative flux. Correct luminosity priors and
+       likelihoods for EW<20 sources. Avoid crazy bright limits in 
+       LF integrals. Apply OII lower redshift cut.
+   * simcat/prepare_lognormal_cats.py: Convert rest frame EWs to
+       observer-frame EWs
+   * simcat/luminosity_assigner.py: Raise an exception if lower limit to big
+       for gamma function integral
+   * tests/test_luminosity_assigner.py: Make tests more stringent!
+   * tests/test_bayesian.py: Added new test but they fail as based off of 
+       old, wrong version of code! Need to update
+   * simcat/equivalent_width.py: Commented that EWs are in rest-frame
+
+
 2018-06-12 Daniel Farrow
 
   * simcat/bayesian_classification.py: Added information from other emission

@@ -10,7 +10,7 @@ import pytest
 from numpy import array, linspace, trapz, square, pi
 from mpmath import gammainc as gammainc_mpmath
 from simcat.universe import get_ew_assigner, get_luminosity_assigner_oii, get_luminosity_assigner, get_cosmology, wavelengths
-from simcat.bayesian_classification import (ew_prob, LFIntegrator, gamma_integral_limits, luminosity_posteriors, 
+from simcat.bayesian_classification import (ew_prob, LFIntegrator, gamma_integral_limits, luminosity_likelihoods, 
                                             source_prob, prob_additional_line)
 
 @pytest.fixture
@@ -33,7 +33,7 @@ def return_lassigner(request):
     else:
         raise Exception("Unrecognized LF type")
 
-@pytest.mark.parametrize("s", [-0.9, 0.4, -0.5, 2])
+@pytest.mark.parametrize("s", [-0.9, 0.4, -0.5, -0.65, 2])
 @pytest.mark.parametrize("low, high", [(0.01, 1.0), (1.0, 4.0), (0.56, 3.54), (0.1, 1000)])
 def test_gamma_integrator(s, low, high):
     """
@@ -72,7 +72,7 @@ using 1216.0 for the z->wavelength conversion.
                                                       (1.2e-16, "lae", 1.9, 0.100235),
                                                       (1.2e-16, "lae", 3.18, 0.022630)
                                                     ])
-def test_luminosity_posteriors(flux, case, z, expected, flim_file):
+def test_luminosity_likelihoods(flux, case, z, expected, flim_file):
     """
     Compare luminoisty posteriors to results from Andrew Leungs code
     """ 
@@ -84,7 +84,7 @@ def test_luminosity_posteriors(flux, case, z, expected, flim_file):
     else:
         assert False 
     
-    pl, n = luminosity_posteriors([300.0], [0.0], [z], [flux], lf, lambda_, flim_file)
+    pl, n = luminosity_likelihoods([300.0], [0.0], [z], [flux], lf, lambda_, flim_file)
 
 
     assert pl > 0.0
@@ -147,15 +147,16 @@ def test_prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file, 
 
 
 
-# 5% of posterior odds ratio and 5% of prob_lae 
+# 5% of posterior odds ratio and 5% of prob_lae
+# need to be careful here as parameters not valid for any source will raise exception! 
 @pytest.mark.parametrize("z, fluxes, ew_obs, addl_fluxes, addl_names, e_ratio, e_prob_lae", 
                                                                    [
                                                                     (1.9, 9e-17, 40, None, None, 1e+32, 1.0),             
                                                                     (2.48, 9e-17, 40, None, None, 6.842283, 0.872486),             
                                                                     (3.18, 9e-17, 40, None, None, 0.142097, 0.124417), 
-                                                                    (2.08, 9e-17, 40, [[5e-17]], ["NeIII"], 7.36571, 0.88046),             
+                                                                    (2.28, 9e-17, 40, [[5e-17]], ["NeIII"], 7.36571, 0.88046),             
                                                                     (2.12, 9e-17, 40, [[6e-17]], ["H_beta"], 1.555e-09, 1.555e-09),             
-                                                                    (2.08, 9e-17, 40, [[7e-17], [9e-17*4.752/1.791]], ["OIII4959", "OIII5007"], 0.0, 0.0) 
+                                                                    (2.28, 9e-17, 40, [[7e-17], [9e-17*4.752/1.791]], ["OIII4959", "OIII5007"], 0.0, 0.0) 
                                                                    ])  
 
 def test_source_prob(z, fluxes, ew_obs, flim_file, addl_fluxes, addl_names, e_ratio, e_prob_lae):
