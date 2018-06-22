@@ -428,8 +428,8 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
             prob_lines_oii *= tprob_lines_oii
 
     # P(DATA|LAE), P(DATA|OII)
-    prob_data_lae = prob_ew_lae*prob_flux_lae*prob_lines_lae
-    prob_data_oii = prob_flux_oii*prob_ew_oii*prob_lines_oii
+    prob_data_lae = prob_ew_lae*prob_flux_lae#*prob_lines_lae
+    prob_data_oii = prob_flux_oii*prob_ew_oii#*prob_lines_oii
 
     #prob_data_lae = prob_ew_lae*prob_flux_lae
     #prob_data_oii = prob_flux_oii*prob_ew_oii
