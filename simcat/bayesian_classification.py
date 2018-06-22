@@ -10,7 +10,7 @@ Author: Daniel Farrow 2019 (parts adapted from Andrew Leung)
 
 from __future__ import absolute_import, print_function
 
-from numpy import pi, square, exp, array, power, zeros, ones, isnan
+from numpy import pi, square, exp, array, power, zeros, ones, isnan, sqrt
 from astropy.table import Table
 from scipy.stats import norm
 from scipy.special import gammainc, gammaincc, gamma
@@ -258,7 +258,7 @@ def ew_prob(ews, zs, ew_assigner):
     return prob_ew
 
 
-def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
+def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis, flim_file):
     """
     Return the probability a line flux would be detected
     for LAEs or OII emitters
@@ -271,8 +271,8 @@ def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
     ----------
     name : str
         name of line
-    line_fluxes : array or float
-        flux(es) of the LAE or OII candidate
+    line_fluxes, line_flux_errors : array or float
+        flux(es) and error(s) of the LAE or OII candidate
     addl_fluxes : array or float
         flux(es) of named line
     zoiis : array or float
@@ -284,12 +284,18 @@ def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
         P(DATA|LAE), P(DATA|OII) for the
         emission line fluxes
     """ 
- 
+
+    # Read in flux limits 
     flims = read_flim_file(flim_file)
     
     # Wavelength if OII
     lambdas_line = wavelengths[name]*(1.0 + zoiis)
-    stddevs = 0.2*flims(lambdas_line/wavelengths["LAE"] - 1.0)
+
+    # Error on additional line + error on prediction using relative line
+    # strengths
+    flux_limits = flims(lambdas_line/wavelengths["LAE"] - 1.0)
+    stddevs = 0.2*flux_limits
+    stddevs_with_line = sqrt(square(stddevs) + square(rel_line_strengths[name]*line_flux_errors))
 
     max_ = 1.05*addl_fluxes
     min_ = 0.95*addl_fluxes
@@ -311,7 +317,7 @@ def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
 
     # Probability line is OII
     expected_flux = rel_line_strengths[name]*line_fluxes
-    pdata_oii = norm.cdf(max_, expected_flux,  stddevs) - norm.cdf(min_, expected_flux, stddevs)
+    pdata_oii = norm.cdf(max_, expected_flux,  stddevs_with_line) - norm.cdf(min_, expected_flux, stddevs_with_line)
 
     # Leave overall probability unchanged if line out of range or not measured
     out_of_range = (stddevs < 1e-30) | (addl_fluxes < -98)
@@ -330,7 +336,7 @@ def prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file):
     return pdata_lae, pdata_oii
 
 
-def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
+def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, addl_fluxes,
                 addl_line_names, flim_file, h=0.67, extended_output=False, oii_zlim=0.05):
     """
     Return P(LAE|DATA)/P(DATA) and P(DATA|LAE)P(LAE)/(P(DATA|OII)P(OII)) given 
@@ -339,8 +345,8 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     Parameters
     ----------
     ra, dec, zs, fluxes, ews_obs, c_obs : array
-        positions, redshifts (assuming LAE), line fluxes, equivalent
-        widths and colours of the sources
+        positions, redshifts (assuming LAE), line fluxes, errors on
+        line fluxes, equivalent widths and colours of the sources
     which_color : str
         which colour is given 
     addl_fluxes : 2D array
@@ -410,8 +416,9 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     prob_lines_oii = 1.0
     if type(addl_line_names) != type(None):
         for line_name, taddl_fluxes in zip(addl_line_names, addl_fluxes[:]):
-            tprob_lines_lae, tprob_lines_oii = prob_additional_line(line_name, fluxes, taddl_fluxes, zs_oii, flim_file)
+            tprob_lines_lae, tprob_lines_oii = prob_additional_line(line_name, fluxes, flux_errs, taddl_fluxes, zs_oii, flim_file)
 
+            print(line_name, tprob_lines_lae, tprob_lines_oii)
             if any(tprob_lines_lae < 0.0) or any(tprob_lines_oii < 0.0):
                 dodgy_is = tprob_lines_lae < 0.0
                 print(tprob_lines_lae[dodgy_is], fluxes[dodgy_is], taddl_fluxes[dodgy_is], zs_oii[dodgy_is], line_name)
@@ -423,6 +430,9 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     # P(DATA|LAE), P(DATA|OII)
     prob_data_lae = prob_ew_lae*prob_flux_lae*prob_lines_lae
     prob_data_oii = prob_flux_oii*prob_ew_oii*prob_lines_oii
+
+    #prob_data_lae = prob_ew_lae*prob_flux_lae
+    #prob_data_oii = prob_flux_oii*prob_ew_oii
    
     # Remove anything with too low an OII redshift
     prob_data_oii[zs_oii < oii_zlim] = 0.0
@@ -430,7 +440,6 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
     prior_lae[zs_oii < oii_zlim] = 1.0    
 
     prob_data = prob_data_lae*prior_lae + prob_data_oii*prior_oii 
-    #prob_data = prob_data_lae + prob_data_oii
 
     # Finally the results!
     posterior_odds = (prob_data_lae*prior_lae)/(prob_data_oii*prior_oii)
@@ -445,7 +454,7 @@ def source_prob(ra, dec, zs, fluxes, ews_obs, c_obs, which_color, addl_fluxes,
         raise NegativeProbException("""The probability here is negative or NAN! Could be low-z OII (z<0.05) or weird 
                                        source neither OII or LAE!""")
 
-    # Not a chance it OII
+    # Not a chance it's OII
     posterior_odds[(prior_oii < 1e-80) | (prob_data_oii < 1e-80)] = 1e32
     prob_lae_given_data[(prior_oii < 1e-80) | (prob_data_oii < 1e-80)] = 1.0
 

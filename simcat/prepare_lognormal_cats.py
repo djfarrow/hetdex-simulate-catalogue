@@ -370,7 +370,7 @@ def prepare_lognormal_catalogue(args = None):
     print("Generating SNR values")
     if not conf.has_option('Simulation', 'fleming_file'):
         flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits')) 
-        table["SNR"], table["SNR_OBS"], table["FLUX_OBS"] = generate_snr_values(flux_limits, table["z"], table["flux"])
+        table["SNR"], table["SNR_OBS"], table["FLUX_OBS"], table["FLUX_ERR"] = generate_snr_values(flux_limits, table["z"], table["flux"])
         detected = table["SNR_OBS"] > 5.0 # Has to correspond to flux in the flim file
     else:
         table["DETFRAC"]  = apply_sencubes(table["ra"], table["dec"], table["lambda"]*(1.0 + table["z"]), table["flux"], 
@@ -395,12 +395,12 @@ def prepare_lognormal_catalogue(args = None):
 
         if not opts.extended_output:
             table["lae_OII_odds_ratio"], table["PLAE"],   = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
-                                                                        table["EW_OBS"], [None]*len(table), None, addl_fluxes,
+                                                                        table["FLUX_ERR"], table["EW_OBS"], [None]*len(table), None, addl_fluxes,
                                                                         addl_el_names, conf.get('Simulation', 'flux_limits'), h=h) 
         else:
             table["lae_OII_odds_ratio"], table["PLAE"], table["pdata_lae"], table["pdata_oii"], table["prior_lae"], table["prior_oii"]  = \
                                                               source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
-                                                                          table["EW_OBS"], [None]*len(table), None, addl_fluxes,
+                                                                          table["FLUX_ERR"], table["EW_OBS"], [None]*len(table), None, addl_fluxes,
                                                                           addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, extended_output=True) 
  
     table.write(opts.outname)

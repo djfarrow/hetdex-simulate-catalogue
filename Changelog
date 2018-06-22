@@ -1,3 +1,12 @@
+2018-06-22 Daniel Farrow
+
+   * simcat/bayesian_classification.py: Propagate errors on OII
+                               line when computed likelihood of 
+			       other emission lines
+   * simcat/generate_snrs_from_flim_curve.py: Return flux errors
+   * simcat/prepare_lognormal_cats.py: Pass on flux errors
+   * tests/test_bayesian.py: Pass on flux errors
+
 2018-06-19 Daniel Farrow
 
    * simcat/bayesian_classification.py: Swap flux limit around in integral

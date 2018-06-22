@@ -140,7 +140,7 @@ def test_lf_integrator(case, z, flim_file):
 
 def test_prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file, epx_oii, epx_lae):
 
-    plae, poii = prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file)
+    plae, poii = prob_additional_line(name, line_fluxes, array([0.0]), addl_fluxes, zoiis, flim_file)
 
     assert abs(plae[0] - epx_lae) < 0.01*epx_lae
     assert abs(poii[0] - epx_oii) < 0.01*epx_oii
@@ -165,10 +165,10 @@ def test_source_prob(z, fluxes, ew_obs, flim_file, addl_fluxes, addl_names, e_ra
     """
     
     if type(addl_names) != type(None):
-        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], [fluxes], [ew_obs], None, None, array(addl_fluxes), array(addl_names),
+        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], array([fluxes]), array([0.0]), [ew_obs], None, None, array(addl_fluxes), array(addl_names),
                                                           flim_file, h=0.7)  
     else:
-        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], [fluxes], [ew_obs], None, None, None, None,
+        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], array([fluxes]), array([0.0]), [ew_obs], None, None, None, None,
                                                           flim_file, h=0.7)  
 
     if e_ratio > 1e-40 : 
