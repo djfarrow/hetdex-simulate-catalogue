@@ -74,7 +74,7 @@ def get_luminosity_assigner(h=0.7, case="gronwall17", ew_assigner=None, rseed=No
     from simcat.bayesian_classification import gamma_integral_limits
 
     cosmo = get_cosmology(h = h)
-    flim = 6.0e-18 # really small number in ergs/s/cm^-2 
+    flim = 6.0e-18 # really small number in ergs/s/cm^-2 # Already pretty small
 
     if case == "ciardullo12_no_ev": 
         rlf_h = 0.7
@@ -130,7 +130,7 @@ def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
         number generator
     """
 
-    flim = 6e-18 # really small number in ergs/s/cm^-2 this is less than 1-sigma
+    flim = 4e-18 # really small number in ergs/s/cm^-2 this is less than 1-sigma
  
     # Use Ciardullo 2013+, phi* computed by Leung+
     if case == "ciardullo13":

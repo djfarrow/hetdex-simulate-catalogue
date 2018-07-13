@@ -1,3 +1,18 @@
+2018-07-13 Daniel Farrow
+
+*** Version used in log_normal_new_v3 ***
+
+   Work in progress to get Malmquist bias correction
+   in the data. This version uses interpolation but
+   it needs too large a grid to be useful:
+   * simcat/malmquist_biased_distribution.py
+   * tests/test_malmquist.py
+
+   * simcat/prepare_lognormal_cats.py: Made nsub passable in classification
+      function
+   * simcat/prepare_random_cats.py: Added equivalent widths and P(LAE)
+   * simcat/universe.py: Changed some flux limits
+
 2018-06-22 Daniel Farrow
 
    * simcat/bayesian_classification.py: Propagate errors on OII

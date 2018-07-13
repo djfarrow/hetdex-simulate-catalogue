@@ -30,7 +30,7 @@ from simcat.generate_snrs_from_flim_curve import read_flim_file, generate_snr_va
 from simcat.continuum_gen import Filter, ContinuumGenerator, add_noise_to_emission_lines
 from simcat.imaging import ImagingSurvey 
 from simcat.bayesian_classification import source_prob
-from pyhetdex.selfunc.sensitivity_cube import SensitivityCube
+#from pyhetdex.selfunc.sensitivity_cube import SensitivityCube
 
 
 def produce_r_to_z_spline(cosmo, zmin=0.0, zmax=6.0):
@@ -70,72 +70,72 @@ def compute_observer_position(Ly, Lz, zmin, phi_fov, theta_fov, cosmo):
 
     return x.value, y, z
 
-def apply_sencubes(ra, dec, lambda_, flux, fleming_fn, sencube_template, start=0, end=-1):
-    """
-    Apply sensitivity cubes to a catalogue, return
-    fraction of detected sources
- 
-    Parameters
-    ----------
-    ra, dec : array
-        position of the source
-    lambda_ : array
-        wavelength in A
-    flux : array
-        flux in erg/s/cm^-2
-    fleming_fn : str
-        filename containing list of
-        alpha values and flux limits
-    sencube_template : str
-        template to read data cubes containing
-        the flux limits. Should have a {:s}, that
-        corresponds to first column of fleming file 
-        (i.e. para.txt)
-    start, end : int
-        specify a range of the fleming_fn
-        to be processed (default start=0, end=-1)
+#def apply_sencubes(ra, dec, lambda_, flux, fleming_fn, sencube_template, start=0, end=-1):
+#    """
+#    Apply sensitivity cubes to a catalogue, return
+#    fraction of detected sources
+# 
+#    Parameters
+#    ----------
+#    ra, dec : array
+#        position of the source
+#    lambda_ : array
+#        wavelength in A
+#    flux : array
+#        flux in erg/s/cm^-2
+#    fleming_fn : str
+#        filename containing list of
+#        alpha values and flux limits
+#    sencube_template : str
+#        template to read data cubes containing
+#        the flux limits. Should have a {:s}, that
+#        corresponds to first column of fleming file 
+#        (i.e. para.txt)
+#    start, end : int
+#        specify a range of the fleming_fn
+#        to be processed (default start=0, end=-1)
+#
+#    Returns
+#    -------
+#    detfrac : array
+#        Detected fractions, set to zero
+#        for stuff falling outside of the cube
+#    """
+# 
+#    # Loop over all cubes in the table
+#    table = Table.read(fleming_fn, format='ascii')
+#    table = table[start:end]
+#
+#    # Initialise output array
+#    detfrac = zeros(len(ra))
+#
+#    for line in table:
+#        shot_name = line["shot"]
+#        wls = []
+#        alphas = []
+#        for col in line.colnames:
+#            if "a" in col:
+#                wls.append(float(col.split("_")[1]))
+#                alphas.append(line[col])
+#
+#        # Add selection function info for this cube 
+#        cube_fn = sencube_template.format(shot_name)
+#        files = glob.glob(cube_fn)
+#        for fn in files:
+#            scube = SensitivityCube(fn, wls, alphas)
+#
+#            maxx = scube.f50vals.shape[2]
+#            maxy = scube.f50vals.shape[1]
+#            maxz = scube.f50vals.shape[0]        
+#            x, y, z = scube.radecwltoxyz(ra, dec, lambda_)
+#            sel = (x >= 0) & (x < maxx) & (y >= 0) & (y < maxy) & (z >= 0) & (z < maxz)
+#
+#            detfrac[sel] = scube.return_completeness(flux[sel], ra[sel], dec[sel], lambda_[sel])
+#  
+#    return detfrac
 
-    Returns
-    -------
-    detfrac : array
-        Detected fractions, set to zero
-        for stuff falling outside of the cube
-    """
- 
-    # Loop over all cubes in the table
-    table = Table.read(fleming_fn, format='ascii')
-    table = table[start:end]
 
-    # Initialise output array
-    detfrac = zeros(len(ra))
-
-    for line in table:
-        shot_name = line["shot"]
-        wls = []
-        alphas = []
-        for col in line.colnames:
-            if "a" in col:
-                wls.append(float(col.split("_")[1]))
-                alphas.append(line[col])
-
-        # Add selection function info for this cube 
-        cube_fn = sencube_template.format(shot_name)
-        files = glob.glob(cube_fn)
-        for fn in files:
-            scube = SensitivityCube(fn, wls, alphas)
-
-            maxx = scube.f50vals.shape[2]
-            maxy = scube.f50vals.shape[1]
-            maxz = scube.f50vals.shape[0]        
-            x, y, z = scube.radecwltoxyz(ra, dec, lambda_)
-            sel = (x >= 0) & (x < maxx) & (y >= 0) & (y < maxy) & (z >= 0) & (z < maxz)
-
-            detfrac[sel] = scube.return_completeness(flux[sel], ra[sel], dec[sel], lambda_[sel])
-  
-    return detfrac
-
-
-def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_el_names):
+def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_el_names, nsubs=20):
     """
     Add equivalent widths and emission lines to 
     simulation. Then carry out a Leung+ style
@@ -178,7 +178,7 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
     print("Generating continuum fluxes!")
     fluxes, addl_emission_lines = c_gen.generate_fluxes(["g", "r", "z"], table["flux"], table["EW_TRUE"],
                                                         multiply(table["lambda"], (1.0 + table["z"])), 
-                                                        table["z"], nsubs=20)    
+                                                        table["z"], nsubs=nsubs)    
 
     table["g_fnu"] = fluxes["g"]
     table["r_fnu"] = fluxes["r"]
