@@ -17,7 +17,7 @@ from numpy.random import uniform
 from astropy.table import Table
 from simcat.prepare_lognormal_cats import produce_r_to_z_spline, add_equivalent_width_and_els
 from simcat.universe import (get_cosmology, get_luminosity_assigner, wavelengths, 
-                             rel_line_strengths, get_ew_assigner)
+                             rel_line_strengths, get_ew_assigner, get_luminosity_assigner_oii)
 from simcat.generate_snrs_from_flim_curve import read_flim_file, generate_snr_values
 from simcat.continuum_gen import Filter, ContinuumGenerator, add_noise_to_emission_lines
 from simcat.imaging import ImagingSurvey 
@@ -106,17 +106,14 @@ def process_catalogue(table, lower, upper, zmin, zmax, cosmo, conf, args, flux_l
     stable['z'] = (stable['z_redshift_space_true'] + 1.0)*(lambda_/wavelengths["LAE"]) - 1.0
 
     # Get number with correct RELATIVE ndensity as function of z
-    # Why the heck do I have this when I pass it?    
-    # lassigner = get_luminosity_assigner(h=cosmo.h)
-
-    sel = lassigner.return_set_with_correct_ndensity(array(stable["z"]), 1.0, norm_dens=True, 
+    sel = lassigner.return_set_with_correct_ndensity(array(stable["z_realspace_true"]), 1.0, norm_dens=True, 
                                                      det_frac_v_z=args.det_frac_z)
 
     stable = stable[sel]
  
     # now compute luminosities and fluxes
-    stable["L"] = lassigner.random_ls(stable["z"])
-    Ldist = cosmo.luminosity_distance(stable["z"]).to('cm')
+    stable["L"] = lassigner.random_ls(stable["z_realspace_true"])
+    Ldist = cosmo.luminosity_distance(stable["z_realspace_true"]).to('cm')
     #stable["Ldist"] = Ldist
     stable["flux"] = stable["L"]/(4.0*pi*Ldist*Ldist)
     #stable["lambda"] = 1215.7 
@@ -128,6 +125,8 @@ def process_catalogue(table, lower, upper, zmin, zmax, cosmo, conf, args, flux_l
         stable["SNR"], stable["SNR_OBS"], stable["FLUX_OBS"], stable["FLUX_ERR"] = generate_snr_values(flux_limits, stable["z"], stable["flux"])
         detected = stable["SNR_OBS"] > snr_lim
         stable = stable[detected]
+
+    print("Detected sources ", len(stable))
 
     # Add equivalent widths if requested
     if args.add_ew:
@@ -180,15 +179,17 @@ def main(args=None):
     # get the cosmology of the simulation
     h = 1.0
     cosmo = get_cosmology(h=h)
-    zmin = 1.8785
-    zmax = 3.5
-   
+  
     im_survey = ImagingSurvey()
 
     # read config file 
     conf = ConfigParser.ConfigParser()
     conf.read(args.config_file)
 
+    # redshift range
+    zmin = conf.getfloat("Simulation", "zlow") 
+    zmax = conf.getfloat("Simulation", "zhigh")
+ 
     # set up code to generate continuum values
     if args.add_ew: 
         filter_g = Filter(conf.get("Filters", "g"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "g_lambda_eff"))   
@@ -241,13 +242,17 @@ def main(args=None):
     else:
         raise Exception("Unrecognized option!")
 
+    # Redshift range to generate sources over
+    # convert to  (input assuming LAE)
+    zmin = (1.0 + zmin)*wavelengths["LAE"]/lambda_ - 1.0
+    zmax = (1.0 + zmax)*wavelengths["LAE"]/lambda_ - 1.0
 
     # open the randoms file from ransack
     if not args.fits:
         table = Table.read(args.file, format='ascii', names=['ra', 'dec', 'ID'], data_start=2)
     else:
         table = Table.read(args.file)
-        #table = table[1:]
+        table = table[1:]
         try:
             table.rename_column('col1', 'ra')    
             table.rename_column('col2', 'dec')    
@@ -260,7 +265,8 @@ def main(args=None):
 
     ntot = len(table)
     ssize = int(ntot/args.nsplit) + 1 # Make bigger and compensate by smaller last sample
-    table["lambda"] = lambda_
+    # Always has to be LAE wavelength because stupid
+    table["lambda"] = wavelengths["LAE"]
 
     # Load flux limit file 
     flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits'))

@@ -135,7 +135,7 @@ def compute_observer_position(Ly, Lz, zmin, phi_fov, theta_fov, cosmo):
 #    return detfrac
 
 
-def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_el_names, nsubs=20):
+def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_el_names, nsubs=60):
     """
     Add equivalent widths and emission lines to 
     simulation. Then carry out a Leung+ style
@@ -175,10 +175,11 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
     # Base off of true redshift? Convert to observed-frame redshift
     table["EW_TRUE"] = ew.gen_ews(table["z_redshift_space_true"])*(1.0 + table["z_redshift_space_true"])
 
+    # XXX table["lambda"] is (stupidly) always the LAE kambda
     print("Generating continuum fluxes!")
     fluxes, addl_emission_lines = c_gen.generate_fluxes(["g", "r", "z"], table["flux"], table["EW_TRUE"],
-                                                        multiply(table["lambda"], (1.0 + table["z"])), 
-                                                        table["z"], nsubs=nsubs)    
+                                                        table["lambda"]*(1.0 + table["z"]), 
+                                                        table["z_realspace_true"], nsubs=nsubs)    
 
     table["g_fnu"] = fluxes["g"]
     table["r_fnu"] = fluxes["r"]
@@ -373,6 +374,7 @@ def prepare_lognormal_catalogue(args = None):
         table["SNR"], table["SNR_OBS"], table["FLUX_OBS"], table["FLUX_ERR"] = generate_snr_values(flux_limits, table["z"], table["flux"])
         detected = table["SNR_OBS"] > 5.0 # Has to correspond to flux in the flim file
     else:
+        # XXX DOUBLE CHECK THE CORRECT REDSHIFT IS USED HERE!!!
         table["DETFRAC"]  = apply_sencubes(table["ra"], table["dec"], table["lambda"]*(1.0 + table["z"]), table["flux"], 
                                            conf.get('Simulation', 'fleming_file'), conf.get('Simulation', 'sencube_template'), 
                                            start=opts.shot_range[0], end=opts.shot_range[1])

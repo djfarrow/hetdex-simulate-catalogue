@@ -1,5 +1,18 @@
 2018-07-13 Daniel Farrow
 
+*** Version used for LAE cats 759,750 and OII 778,780 ***
+*** Also used for OII randoms ***
+
+  * simcat/continuum_gen.py: Modified filter class to
+    ignore negative regions far from filter center
+  * simcat/prepare_lognormal_cats.py: Correct redshift now
+    passed to add continuum function. Previously was always
+    OII redshift
+  * simcat/prepare_random_cats.py: Changes to generate OII
+    randoms. Mainly computing redhist cuts correctly
+
+2018-07-13 Daniel Farrow
+
 *** Version used in log_normal_new_v3 ***
 
    Work in progress to get Malmquist bias correction

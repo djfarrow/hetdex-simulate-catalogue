@@ -6,6 +6,8 @@ of Andrew Leung+ 2016
 Daniel Farrow (MPE)
 
 """
+#import matplotlib.pyplot as plt
+
 from scipy.interpolate import interp1d
 from numpy.random import normal, seed
 from numpy import (loadtxt, log10, arange, tile, multiply, divide, ones, 
@@ -78,11 +80,12 @@ class Filter(object):
         if not self.filter_in_a:
             wl *= 10 # To convert from nm to Angstrom
         trans /= 100.0 # To convert from percentage to fraction
-        func = interp1d(wl, trans, fill_value=0.0, bounds_error=False)
 
         wl_cut = wl[trans > min_val]
         lmin = min(wl_cut)
         lmax = max(wl_cut)
+
+        func = interp1d(wl_cut, trans[trans > min_val], fill_value=0.0, bounds_error=False)
 
         return lmin, lmax, func
 
@@ -284,8 +287,10 @@ class ContinuumGenerator(object):
 
         # Continua in flambda
         continua = multiply(continua, exp(-1*taueff_matrix))
-        ref_matrix = multiply(ref_matrix, exp(-1*taueff_matrix))
 
+        # This is what Leung+ does but is it even right?
+        ref_matrix = multiply(ref_matrix, exp(-1*taueff_matrix))
+ 
         # Loop over the other emission lines computing their
         # contribution to the flux
         flambda_sums = {} # Sums over flambda
@@ -299,13 +304,17 @@ class ContinuumGenerator(object):
 
                 addl_emission_line_fluxes[i,:] = rel_strength*elflux
                 other_el_dict = self.compute_el_fluxes_in_bands(wl_el_cen*(1.0 + zs), addl_emission_line_fluxes[i,:], bands)
-                
-                # Add emission line flux to continuum
+                #print(addl_emission_line_fluxes[i,:])
+                #print(other_el_dict)               
+ 
+                # Add emission line flux to continuum (barely makes any difference for OII as so much smaller?)
+                # do I also need to add the LAE line here (?)
                 for band in bands:
                     if band in flambda_sums:
                         flambda_sums[band] += other_el_dict[band]
                     else: 
                         flambda_sums[band] = other_el_dict[band]
+                        
 
         # Now apply the bandpasses and compute the flux
         for band in bands:
@@ -315,8 +324,10 @@ class ContinuumGenerator(object):
 
             continua_plus_trans = multiply(trans, continua) 
             reference_plus_trans_band = multiply(trans, ref_matrix)
-    
-            if type(self.other_els) != type(None): 
+   
+            #plt.plot(wls, continua_plus_trans[1], label=band)
+ 
+            if type(self.other_els) != type(None):
                 flambda_sums[band] +=  wl_bin_size*sum(continua_plus_trans*wls, axis=1)
             else:
                 flambda_sums[band] =  wl_bin_size*sum(continua_plus_trans*wls, axis=1)
@@ -332,6 +343,8 @@ class ContinuumGenerator(object):
             #mags = -2.5*log10(band_averaged_fnu[band]) - 48.6
             #print(mags)
  
+        #plt.legend()
+        #plt.show()
         if return_spectra:
             continua_fnu = multiply(continua, wls*wls)/const.c.to('angstrom/s').value
             return band_averaged_fnu, addl_emission_line_fluxes, continua_fnu, wls
@@ -355,7 +368,7 @@ class ContinuumGenerator(object):
         elflux : float
             emission line flux in erg/s/cm^2 (noise free)
         zs : array
-            the source redshift
+            the true source redshift
         ew : float
             Equivalent width in Angstrom (noise free)
         lambda_el : float
@@ -483,6 +496,12 @@ class ContinuumGenerator(object):
             filter_ = self.filter_dict[band]
             transmission_matrix = filter_.return_total_trans(lambda_matrix)
             flux_matrix_band = multiply(transmission_matrix, em_matrix)
+
+            #plt.loglog(lambda_matrix[1], transmission_matrix[1])
+            #plt.loglog(lambda_matrix[1], em_matrix[1])
+            #plt.loglog(lambda_matrix[1], flux_matrix_band[1])
+            #plt.show()
+
             band_fluxes[band] = lbsize*sum(flux_matrix_band, axis=1)
 
         return band_fluxes
