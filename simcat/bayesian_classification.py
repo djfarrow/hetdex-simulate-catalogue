@@ -19,6 +19,7 @@ from simcat.universe import (get_cosmology, get_ew_assigner, get_luminosity_assi
 
 from simcat.generate_snrs_from_flim_curve import read_flim_file
 from simcat.luminosity_assigner import gamma_integral_limits
+from simcat.malmquist_offsets import MalmquistOffsetCube
 
 class TooFaintForLimitsException(Exception):
     pass
@@ -258,7 +259,8 @@ def ew_prob(ews, zs, ew_assigner):
     return prob_ew
 
 
-def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis, flim_file):
+def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis, flim_file,
+                         malmquist_file = None):
     """
     Return the probability a line flux would be detected
     for LAEs or OII emitters
@@ -277,6 +279,11 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis
         flux(es) of named line
     zoiis : array or float
         redshift(s) assuming OII
+    malmquist_file : str
+       the filename of a datacube containing the
+       information needed for the Malmquist bias
+       correction
+
 
     Returns
     -------
@@ -288,6 +295,11 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis
     # Read in flux limits 
     flims = read_flim_file(flim_file)
     
+    # Read in Malmquist bias file
+    if malmquist_file:
+         malm = MalmquistOffsetCube.from_file(malmquist_file) 
+
+
     # Wavelength if OII
     lambdas_line = wavelengths[name]*(1.0 + zoiis)
 
@@ -316,7 +328,18 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis
     pdata_lae = norm.cdf(max_, 0.0, stddevs) - norm.cdf(min_, 0.0, stddevs)  
 
     # Probability line is OII
-    expected_flux = rel_line_strengths[name]*line_fluxes
+    # Correct for Malmquist
+    if malmquist_file: 
+        # XXX Deal with these (not sure how it happend)
+        stddevs[flux_limits < 1e-30] = 7.1e-18 
+
+        zoiis_cleaned = zoiis
+        zoiis_cleaned[zoiis < 0.05] = 0.05 # These are removed later anyway
+        offsets = malm.return_offsets(name, zoiis_cleaned, line_flux_errors, stddevs, line_fluxes) 
+    else:
+        offsets = 0.0    
+
+    expected_flux = rel_line_strengths[name]*line_fluxes - offsets
     pdata_oii = norm.cdf(max_, expected_flux,  stddevs_with_line) - norm.cdf(min_, expected_flux, stddevs_with_line)
 
     # Leave overall probability unchanged if line out of range or not measured
@@ -337,7 +360,8 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis
 
 
 def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, addl_fluxes,
-                addl_line_names, flim_file, h=0.67, extended_output=False, oii_zlim=0.05):
+                addl_line_names, flim_file, h=0.67, extended_output=False, oii_zlim=0.05,
+                malmquist_file = None):
     """
     Return P(LAE|DATA)/P(DATA) and P(DATA|LAE)P(LAE)/(P(DATA|OII)P(OII)) given 
     input information about the sources
@@ -366,6 +390,10 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
         Return extended output
     oii_zlim : float
        the lower redshift limit to detect OII
+    malmquist_file : str
+       the filename of a datacube containing the
+       information needed for the Malmquist bias
+       correction
 
     Returns
     -------
@@ -416,7 +444,8 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
     prob_lines_oii = 1.0
     if type(addl_line_names) != type(None):
         for line_name, taddl_fluxes in zip(addl_line_names, addl_fluxes[:]):
-            tprob_lines_lae, tprob_lines_oii = prob_additional_line(line_name, fluxes, flux_errs, taddl_fluxes, zs_oii, flim_file)
+            tprob_lines_lae, tprob_lines_oii = prob_additional_line(line_name, fluxes, flux_errs, taddl_fluxes, zs_oii, flim_file, 
+                                                                    malmquist_file = malmquist_file)
 
             print(line_name, tprob_lines_lae, tprob_lines_oii)
             if any(tprob_lines_lae < 0.0) or any(tprob_lines_oii < 0.0):
@@ -428,8 +457,8 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
             prob_lines_oii *= tprob_lines_oii
 
     # P(DATA|LAE), P(DATA|OII)
-    prob_data_lae = prob_ew_lae*prob_flux_lae#*prob_lines_lae
-    prob_data_oii = prob_flux_oii*prob_ew_oii#*prob_lines_oii
+    prob_data_lae = prob_ew_lae*prob_flux_lae*prob_lines_lae
+    prob_data_oii = prob_flux_oii*prob_ew_oii*prob_lines_oii
 
     #prob_data_lae = prob_ew_lae*prob_flux_lae
     #prob_data_oii = prob_flux_oii*prob_ew_oii

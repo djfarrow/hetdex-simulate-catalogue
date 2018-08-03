@@ -1,3 +1,22 @@
+2018-08-03 Daniel Farrow
+
+  * simcat/bayesian_classification.py: Use the new invented Malmquist
+                                       offset cubes
+  * scripts/generate_malmquist_biased_dists.py: Use a simulation to
+     predict the effects of Malmquist bias. This is the new default approach
+  * scripts/combine_oii_lae_randoms.py: Tool to combine LAe and OII random
+                                        cats
+  * simcat/malmquist_biased_distributions.py: Stuff to compute PDF and CDF.
+                                              don't need this stuff now anyway
+  * simcat/universe.py: Only output LF info when requested
+  * scripts/determine_gamma_integral_accuracy.py: New code to test Gamma
+        integral
+  * scripts/plot_plae_tests.py: Plot P(LAE) versus fraction of LAEs
+  * simcat/malmquist_offsets.py: New approach of modelling Malmquist bias.
+  Defines the Malmquist cube class
+  * tests/data/malmquist_offsets_multi_proc.fits: Test data for the above
+  * tests/test_malmquist.py: Added tests of the new Malquist offset cubes
+
 2018-07-13 Daniel Farrow
 
 *** Version used for LAE cats 759,750 and OII 778,780 ***

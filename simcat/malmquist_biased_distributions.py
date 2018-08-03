@@ -13,7 +13,7 @@ from __future__ import absolute_import, print_function
 import matplotlib.pyplot as plt
 import matplotlib.colors as colors
 import matplotlib.cm as cm
-from numpy import linspace, dot, tile, transpose, zeros, trapz, array, sum, isfinite
+from numpy import linspace, dot, tile, transpose, zeros, trapz, array, sum, isfinite, interp
 from scipy.stats import norm
 from scipy.signal import fftconvolve
 from scipy.interpolate import RegularGridInterpolator
@@ -60,6 +60,73 @@ def generate_observed_flux_distribution(bins, flux_line_true, sigma, flim, plot=
         plt.show()
 
     return gauss_truncated
+
+
+def compute_pdfs_and_cdfs(diffs, fluxes_line_obs, sigmas_line_obs, sigmas_other_el, sigma_max = 6.0, ngauss_bins=1000,
+                          snr_cut = 5.0):
+    """
+
+    """
+
+    flims = sigmas_line_obs*snr_cut
+    pdfs = []
+    cdfs = []
+
+    for diff, flux_line_obs, sigma, sigma_other_el, flim in zip(diffs, fluxes_line_obs, sigmas_line_obs, sigmas_other_el, flims):
+
+        gaussian_bins = linspace(-1.0*sigma_max, 1.0*sigma_max, ngauss_bins) 
+        bins_in_flux_units = gaussian_bins*sigma 
+        pdf, cdf = compute_pdf_cdf(flux_line_obs, sigma, sigma_other_el, bins_in_flux_units, flim)
+        pdfs.append(interp(diff, bins_in_flux_units, pdf))
+        cdfs.append(interp(diff, bins_in_flux_units, cdf))
+
+    pdfs = array(pdfs)/max(pdfs)
+
+    return pdfs, array(cdfs)
+
+
+def compute_pdf_cdf(flux_line, sigma, sigma_other_el, bins, flim):
+    """
+    Compute the CDF and PDF of a distribution of the difference
+    between predicted and observed emission line fluxes; where
+    the prediction comes from a ditribution that is truncated
+    at the flux limit
+
+    Parameters
+    ----------
+    flux_line : float
+        the observed emission line 
+        flux
+    sigma : float
+        the error on the predicted emission line
+        flux
+    sigma_other_el : float
+        the error on the other emission line
+    bins : array
+        bins to compute the PDF/CDF in
+    flim : float
+        the flux limit to apply to the
+        observed emission line
+    """
+ 
+    obs_flux_dist = generate_observed_flux_distribution(bins, flux_line, sigma, flim)
+    other_el_gaussian = norm.pdf(bins, scale=sigma_other_el) 
+    
+    # Convolve the prediction for the observed OII/LAE fluxes with the 
+    # distribution of measured - true other emission line flux
+    convolved = fftconvolve(other_el_gaussian, obs_flux_dist, mode="same")
+    convolved /= max(convolved)  # Should this be the integral?
+
+ 
+    # Integrate the curves to compute the CDFs
+    integrated = []
+    for i in range(1, len(bins) + 1):
+        integrated.append(trapz(convolved[:i], x=bins[:i]))
+
+    integrated /= integrated[-1]
+
+    return convolved, array(integrated)
+
 
 
 class Malmquist(object):
@@ -270,8 +337,7 @@ class Malmquist(object):
     def pdf(self, flux_line, sigma_truncated, sigma, flux):
         """
         Return the convolution of a Gaussian truncated at the flux limit 
-       with variance
-        sigma_truncated^2 and a Gaussian with variance
+        with variance sigma_truncated^2 and a Gaussian with variance
         sigma^2 ay flux
 
         Parameters

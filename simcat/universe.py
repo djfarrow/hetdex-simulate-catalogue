@@ -116,7 +116,7 @@ def get_luminosity_assigner(h=0.7, case="gronwall17", ew_assigner=None, rseed=No
     return lassigner
 
 
-def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
+def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None, noisey=False):
     """
     Return the luminosity assigner class. Scale
     luminosity function by h
@@ -143,7 +143,8 @@ def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None):
     else:
         raise Exception("Unrecognized luminosity function choice!")
 
-    print("Using {:s} luminosity function for OII scaled to h={:f}".format(case, h))
+    if noisey:
+        print("Using {:s} luminosity function for OII scaled to h={:f}".format(case, h))
 
     # smaller h -> bigger size -> smaller phi*
     phi_stars = parray * h/rlf_h * h/rlf_h * h/rlf_h  
