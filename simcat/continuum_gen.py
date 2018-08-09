@@ -288,8 +288,8 @@ class ContinuumGenerator(object):
         # Continua in flambda
         continua = multiply(continua, exp(-1*taueff_matrix))
 
-        # This is what Leung+ does but is it even right?
-        ref_matrix = multiply(ref_matrix, exp(-1*taueff_matrix))
+        # Think this is wrong
+        #ref_matrix = multiply(ref_matrix, exp(-1*taueff_matrix))
  
         # Loop over the other emission lines computing their
         # contribution to the flux
@@ -346,7 +346,7 @@ class ContinuumGenerator(object):
         #plt.legend()
         #plt.show()
         if return_spectra:
-            continua_fnu = multiply(continua, wls*wls)/const.c.to('angstrom/s').value
+            continua_fnu = multiply(continua_plus_trans, wls*wls)/const.c.to('angstrom/s').value
             return band_averaged_fnu, addl_emission_line_fluxes, continua_fnu, wls
         else:
             return band_averaged_fnu, addl_emission_line_fluxes

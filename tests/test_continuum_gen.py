@@ -29,6 +29,10 @@ def flux_limits(datadir):
     return read_flim_file( datadir.join("Line_flux_limit_5_sigma_baseline.dat").strpath)
 
 @pytest.fixture
+def g_filter_file(datadir):
+    return datadir.join("Sloan_r.txt").strpath
+
+@pytest.fixture
 def r_filter_file(datadir):
     return datadir.join("Sloan_r.txt").strpath
 
@@ -104,7 +108,7 @@ def test_generate_matrix_of_spectra(m, f_el_nu, ax=None, label=None):
     if ax:
         ax.plot(wls, 1e6*continua[0,:], label=label)
 
-def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
+def test_continuum_gen(g_filter_file, r_filter_file, z_filter_file, qe_file, plot=False, seed=None):
     """
     Test continuum gen code runs
     """
@@ -114,11 +118,15 @@ def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
     zs = [1.8, 2.4, 3.2]
     lambda_els = [3700.5, 4200.2, 5320.1]
 
+    filter_g = Filter(g_filter_file, qe_file, 4750.58)
     filter_r = Filter(r_filter_file, qe_file, 6292.0) 
     filter_z = Filter(z_filter_file, qe_file, 9400.0)
 
-    c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=[4959.0, 5006] , rel_strengths=[1.0, 2.0]) 
-    fnus, addl_elfluxes, spectra, lambda_ = c_gen.generate_fluxes(["r", "z"], elfluxes, ews, 
+    c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=[4959.0, 5006] , rel_strengths=[1.0, 2.0], seed_=seed)
+    # Add g-filter
+    c_gen.filter_dict["g"] = filter_g
+ 
+    fnus, addl_elfluxes, spectra, lambda_ = c_gen.generate_fluxes(["r", "z", "g"], elfluxes, ews, 
                                                                   lambda_els, zs, return_spectra=True)
 
 
@@ -136,7 +144,7 @@ def test_continuum_gen(r_filter_file, z_filter_file, qe_file, plot=False):
         plt.show()
 
 
-def test_emission_line_addition(r_filter_file, z_filter_file, qe_file, 
+def test_emission_line_addition(g_filter_file, r_filter_file, z_filter_file, qe_file, 
                                 tophat_test_file, tophat_qe_test_file):
     """
     Test adding emission lines changes the flux in the 
@@ -144,6 +152,7 @@ def test_emission_line_addition(r_filter_file, z_filter_file, qe_file,
     """
 
     # Load in filters
+    filter_g = Filter(g_filter_file, qe_file, 4750.58) 
     filter_r = Filter(r_filter_file, qe_file, 6292.0) 
     filter_z = Filter(z_filter_file, qe_file, 9400.0)
     filter_tophat = Filter(tophat_test_file, tophat_qe_test_file, 4100.0)
@@ -253,8 +262,8 @@ def test_madau(plot=False):
 
 
 
-test_continuum_gen("tests/data/Sloan_r.txt", "tests/data/Sloan_z.txt", 
-                   "tests/data/QE_mosaic.dat", plot=True)
+test_continuum_gen("tests/data/Sloan_g.txt", "tests/data/Sloan_r.txt", "tests/data/Sloan_z.txt", 
+                   "tests/data/QE_mosaic.dat", plot=True, seed=42)
 #test_madau(plot = False)
 #plt.figure()
 #ax = plt.gca()
@@ -263,4 +272,5 @@ test_continuum_gen("tests/data/Sloan_r.txt", "tests/data/Sloan_z.txt",
 #plt.legend()
 #plt.xlabel("Wavelength")
 #plt.ylabel("Flux Density (micro Janskys)")
+
 #plt.show()
