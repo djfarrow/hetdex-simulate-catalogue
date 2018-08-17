@@ -1,5 +1,7 @@
 2018-08-17 Daniel Farrow
 
+  *** Used in version 4 of the new sims ***
+
  * scripts/generate_malmquist_biased_dists.py: Fixed bug where bins of offsets
               were not properly lined up
  * simcat/prepare_lognormal_cats.py: Only use one other emission line to 
