@@ -27,6 +27,9 @@ class TooFaintForLimitsException(Exception):
 class NegativeProbException(Exception):
     pass
 
+class UnrecognizedSourceException(Exception):
+    pass
+
 class LFIntegrator(object):
     """
     Class to integrate the luminosity function,
@@ -259,7 +262,7 @@ def ew_prob(ews, zs, ew_assigner):
     return prob_ew
 
 
-def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis, flim_file,
+def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, addl_fluxes_error, zoiis, flim_file,
                          malmquist_file = None):
     """
     Return the probability a line flux would be detected
@@ -307,6 +310,7 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis
     # strengths
     flux_limits = flims(lambdas_line/wavelengths["LAE"] - 1.0)
     stddevs = 0.2*flux_limits
+    stddevs = addl_fluxes_error
     stddevs_with_line = sqrt(square(stddevs) + square(rel_line_strengths[name]*line_flux_errors))
 
     max_ = 1.05*addl_fluxes
@@ -339,8 +343,16 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis
     else:
         offsets = 0.0    
 
-    expected_flux = rel_line_strengths[name]*line_fluxes - offsets
+    # Expected flux too high due to Malmquist biasing
+    expected_flux = rel_line_strengths[name]*line_fluxes + offsets
     pdata_oii = norm.cdf(max_, expected_flux,  stddevs_with_line) - norm.cdf(min_, expected_flux, stddevs_with_line)
+    # pdata_oii_malm = norm.cdf(max_, expected_flux + offsets,  stddevs_with_line) - norm.cdf(min_, expected_flux + offsets, stddevs_with_line)
+
+    # Output to file as test
+    # table = Table([line_fluxes, addl_fluxes, expected_flux, expected_flux + offsets, pdata_oii, pdata_oii_malm, stddevs_with_line, stddevs, 0.2*flux_limits], 
+    #              names=["flux_oii", "flux", "expected", "expected_flux_off", "pdata_oii", "pdata_oii_malm", "stddev_with_line", "stddevs", "stddevs_not_passed"])
+
+    # table.write("malm_test_{:s}.fits".format(name))
 
     # Leave overall probability unchanged if line out of range or not measured
     out_of_range = (stddevs < 1e-30) | (addl_fluxes < -98)
@@ -359,9 +371,9 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, zoiis
     return pdata_lae, pdata_oii
 
 
-def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, addl_fluxes,
-                addl_line_names, flim_file, h=0.67, extended_output=False, oii_zlim=0.05,
-                malmquist_file = None):
+def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, addl_fluxes, 
+                addl_fluxes_error, addl_line_names, flim_file, h=0.67, extended_output=False, 
+                oii_zlim=0.05, malmquist_file=None):
     """
     Return P(LAE|DATA)/P(DATA) and P(DATA|LAE)P(LAE)/(P(DATA|OII)P(OII)) given 
     input information about the sources
@@ -402,7 +414,6 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
         P(LAE|DATA) = P(DATA|LAE)*P(LAE)/(P(DATA|LAE)*P(LAE) + P(DATA|OII)*P(OII))
 
     """
-
     print("Using Hubbles Constant of {:f}".format(h*100))
 
     lae_ew = get_ew_assigner('lae_gr17')
@@ -443,15 +454,24 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
     prob_lines_lae = 1.0
     prob_lines_oii = 1.0
     if type(addl_line_names) != type(None):
-        for line_name, taddl_fluxes in zip(addl_line_names, addl_fluxes[:]):
-            tprob_lines_lae, tprob_lines_oii = prob_additional_line(line_name, fluxes, flux_errs, taddl_fluxes, zs_oii, flim_file, 
+        for line_name, taddl_fluxes, taddl_fluxes_errors in zip(addl_line_names, addl_fluxes[:], addl_fluxes_error[:]):
+
+            tprob_lines_lae, tprob_lines_oii = prob_additional_line(line_name, fluxes, flux_errs, taddl_fluxes, taddl_fluxes_errors, zs_oii, flim_file, 
                                                                     malmquist_file = malmquist_file)
 
-            print(line_name, tprob_lines_lae, tprob_lines_oii)
             if any(tprob_lines_lae < 0.0) or any(tprob_lines_oii < 0.0):
                 dodgy_is = tprob_lines_lae < 0.0
                 print(tprob_lines_lae[dodgy_is], fluxes[dodgy_is], taddl_fluxes[dodgy_is], zs_oii[dodgy_is], line_name)
                 raise NegativeProbException("The probability here is negative!")
+
+            # Not an LAE or an OII?
+            neither = (tprob_lines_lae + tprob_lines_oii) < 1e-30
+            if any(neither):
+                print("================================================================")
+                print(fluxes[neither], flux_errs[neither], taddl_fluxes[neither], taddl_fluxes_errors[neither], zs_oii[neither], line_name)
+                print(flim_file)
+                raise UnrecognizedSourceException("Neither OII or LAE")
+
 
             prob_lines_lae *= tprob_lines_lae
             prob_lines_oii *= tprob_lines_oii

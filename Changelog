@@ -1,3 +1,24 @@
+2018-08-17 Daniel Farrow
+
+ * scripts/generate_malmquist_biased_dists.py: Fixed bug where bins of offsets
+              were not properly lined up
+ * simcat/prepare_lognormal_cats.py: Only use one other emission line to 
+                                     avoid bug. Pass malmquist offset file
+ * scripts/plot_plae_tests.py: Allow you to plot another pair of catalogues
+ * simcat/continuum_gen.py: Put continuum IGM back as it seems to break the
+     P(LAE) when you remove
+ * simcat/universe.py: Added single comment
+ * simcat/malmquist_offsets.py: Copy the input OII numpy array rather than
+                 modify it, breaking the code later
+ * tests/test_malmquist.py: Remove the unused tests
+ * simcat/generate_snrs_from_flim_curve.py: Added a few comments
+ * simcat/bayesian_classification.py: Added (commented) lines to 
+      save intermediate products for debugging. Pass the flux error
+      explicitly
+ * scripts/__init__.py: Turn into a module
+ * tests/test_malmquist.py: Tests now pass the flux error
+ * tests/test_continuum_gen.py: Captures returned noise value
+
 2018-08-09 Daniel Farrow
 
  * simcat/continuum_gen.py: Remove the IGM asbsorption in the reference

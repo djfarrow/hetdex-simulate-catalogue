@@ -142,18 +142,20 @@ def add_noise_to_emission_lines(fluxes, z, lambda_rest, flux_limits, snr_cut=5.0
     -------
     fluxes : array
         noisy fluxes for the emission line
+    noise_levels: array
+        the standard deviation of the added noise
 
     """
     lambda_el_obs = lambda_rest*(1.0 + z) 
     noise_levels = (1.0/snr_cut)*flux_limits(lambda_el_obs/wavelengths["LAE"] - 1.0)
     noises = noise_levels*normal(size=len(z))
- 
+
     fluxes += noises
     
     # Out of spectrograph range
     fluxes[noise_levels < 1e-30] = -99.0   
 
-    return fluxes
+    return fluxes, noise_levels
 
 
 class ContinuumGenerator(object):
@@ -289,7 +291,7 @@ class ContinuumGenerator(object):
         continua = multiply(continua, exp(-1*taueff_matrix))
 
         # Think this is wrong
-        #ref_matrix = multiply(ref_matrix, exp(-1*taueff_matrix))
+        ref_matrix = multiply(ref_matrix, exp(-1*taueff_matrix))
  
         # Loop over the other emission lines computing their
         # contribution to the flux

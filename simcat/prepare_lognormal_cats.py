@@ -17,6 +17,7 @@ import argparse
 import ConfigParser
 import numpy.random as nr
 from numpy import array, pi, arange, linspace, sqrt, cos, deg2rad, multiply, divide, zeros
+from numpy import random
 from scipy.interpolate import interp1d
 from astropy.table import Table
 from astropy import constants as const
@@ -190,6 +191,7 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
 
     table["rz_fnu_ratio"] = fluxes["r"]/fluxes["z"]
 
+
     if type(addl_el_names) != type(None):
         for el_name in addl_el_names:
         
@@ -197,7 +199,7 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
     
             # Add noise - observed redshift always for OII as for LAE
             # we want to probability the lines appear by chance in the correct location for OII
-            table[el_name] =  add_noise_to_emission_lines(addl_emission_lines[el_wl], table["zoii"], el_wl, flux_limits)
+            table[el_name], table[el_name + "_ERROR"] =  add_noise_to_emission_lines(addl_emission_lines[el_wl], table["zoii"], el_wl, flux_limits)
 
     # Compute flux limit (assuming LAE)
     g_flambda = table["g_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs) 
@@ -231,7 +233,8 @@ def prepare_lognormal_catalogue(args = None):
         filter_z = Filter(conf.get("Filters", "z"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "z_lambda_eff"))  
 
     # Other emission lines to include
-    addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"]
+    addl_el_names = ["NeIII"] #, "H_beta", "OIII4959", "OIII5007"]
+    #addl_el_names = []
     other_els = array([wavelengths[x] for x in addl_el_names])
     rel_strengths = array([rel_line_strengths[x] for x in addl_el_names])
 
@@ -289,6 +292,10 @@ def prepare_lognormal_catalogue(args = None):
 
     # read input
     table = Table.read(opts.fname)
+
+    rsamp = random.uniform(size=len(table)) < 0.2
+    #table = table[rsamp]
+
 
     # Stuff for old catalogue versions
     if opts.old_input:
@@ -370,7 +377,8 @@ def prepare_lognormal_catalogue(args = None):
 
     print("Generating SNR values")
     if not conf.has_option('Simulation', 'fleming_file'):
-        flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits')) 
+        flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits'))
+        # Has to be LAE redshift here 
         table["SNR"], table["SNR_OBS"], table["FLUX_OBS"], table["FLUX_ERR"] = generate_snr_values(flux_limits, table["z"], table["flux"])
         detected = table["SNR_OBS"] > 5.0 # Has to correspond to flux in the flim file
     else:
@@ -383,6 +391,7 @@ def prepare_lognormal_catalogue(args = None):
 
     # Add equivalent widths if requested
     if opts.add_ew:
+        # Have to do this as Bayesian stuff assumes a minimum flux
         table = table[detected]
         print("Adding the following additional emission lines: ", addl_el_names)
         add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_el_names)
@@ -392,18 +401,21 @@ def prepare_lognormal_catalogue(args = None):
 
         if type(addl_el_names) != type(None):
             addl_fluxes = array([table[x] for x in addl_el_names])
+            addl_fluxes_error = array([table[x + "_ERROR"] for x in addl_el_names])
         else:
             addl_fluxes = None
 
         if not opts.extended_output:
             table["lae_OII_odds_ratio"], table["PLAE"],   = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
                                                                         table["FLUX_ERR"], table["EW_OBS"], [None]*len(table), None, addl_fluxes,
-                                                                        addl_el_names, conf.get('Simulation', 'flux_limits'), h=h) 
+                                                                        addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
+                                                                        malmquist_file = conf.get("Classification", "malmquist_file")) 
         else:
             table["lae_OII_odds_ratio"], table["PLAE"], table["pdata_lae"], table["pdata_oii"], table["prior_lae"], table["prior_oii"]  = \
                                                               source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
                                                                           table["FLUX_ERR"], table["EW_OBS"], [None]*len(table), None, addl_fluxes,
-                                                                          addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, extended_output=True) 
+                                                                          addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, extended_output=True,
+                                                                          malmquist_file = conf.get("Classification", "malmquist_file")) 
  
     table.write(opts.outname)
 

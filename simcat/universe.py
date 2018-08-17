@@ -41,7 +41,7 @@ def get_cosmology(h=0.67):
     omch2 = 0.12
     omnuh2 = 6.356E-04
     omk = 0
-    Neff = 3.04
+    Neff = 3.046 # Standard model
     sigma8_0=  0.83411169
     sigma8_25 = 0.30005085
 

@@ -20,7 +20,7 @@ def read_danny_catalogue(fname):
     """
 
     table = Table.read(fname)
-    #table = table[table["SNR_OBS"] > 10.0]
+    #table = table[table["SNR"] > 9.0]
     plae = table["PLAE"]
     z = table["z"]
 
@@ -74,6 +74,7 @@ def compute_prob_ratios(plae_lae, plae_oii, bins):
 parser = argparse.ArgumentParser(description="Plot PLAE versus the fraction of sources that are LAEs")
 parser.add_argument('lae_catalogue', help="A catalogue containing confirmed LAE emitters")
 parser.add_argument('oii_catalogue', help="A catalogue containing confirmed OII emitters")
+parser.add_argument('--malmcorr', nargs=2, default=None)
 parser.add_argument('--leung-cat', help="Andrew Leung style catalogue")
 opts = parser.parse_args()
 
@@ -106,6 +107,13 @@ if opts.leung_cat:
 if type(plae_danny_leung_lae) != type(None) :
     ratio_danny_leung = compute_prob_ratios(plae_danny_leung_lae, plae_danny_leung_oii, bins)
     plt.plot(bcens, ratio_danny_leung, 'k^', linestyle="-.", label="Danny cat, Leung Prob")
+
+if opts.malmcorr:
+   zlae_lae_malm, plae_lae_malm, priorlae_lae_malm, plae_danny_leung_lae_malm = read_danny_catalogue(opts.malmcorr[0])
+   zlae_oii_malm, plae_oii_malm, priorlae_oii_malm, plae_danny_leung_oii_malm = read_danny_catalogue(opts.malmcorr[1])
+   ratio_malm = compute_prob_ratios(plae_lae_malm, plae_oii_malm, bins)
+   plt.plot(bcens, ratio_malm, "b.", linestyle="-", label="Danny Classification + Malm")
+
 
 plt.plot([-0.1, 1.1], [-0.1, 1.1], 'k-')
 plt.xlabel("P(LAE|DATA)")

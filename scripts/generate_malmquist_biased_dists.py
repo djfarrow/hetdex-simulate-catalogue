@@ -36,6 +36,12 @@ from simcat.universe import (get_luminosity_assigner_oii, get_cosmology,
 
 from simcat.malmquist_offsets import MalmquistOffsetCube
 
+# Get LF and cosmo. Do it here as can't be serialized 
+# in the multiprocessing approach
+lassigner = get_luminosity_assigner_oii()
+cosmology = get_cosmology()
+
+
 class MeasureOffsetArgs(object):
       """
       Class to store arguments to pass to _measure_offsets_worker. See
@@ -102,6 +108,9 @@ def measure_offsets(redshift, sigma_oii, flux_limit, line_ratio, sigma_other_el,
     """
     
     nempty = 0
+
+    #return redshift*ones(len(bins_oii_flux) - 1), 0
+
     gauss_sum = sqrt(line_ratio*line_ratio*sigma_oii*sigma_oii + sigma_other_el*sigma_other_el)
 
     oii_fluxes, diff = generate_measured_differences(redshift, sigma_oii, flux_limit, 
@@ -111,9 +120,10 @@ def measure_offsets(redshift, sigma_oii, flux_limit, line_ratio, sigma_other_el,
     offsets = []
     indices = digitize(oii_fluxes, bins_oii_flux)
     for index in range(1, len(bins_oii_flux)):
-        diffs_here = diff[indices == index]   
+        diffs_here = diff[indices == index]  
         if len(diffs_here) == 0:
             nempty += 1
+            offsets.append(-99)
             continue            
         hist_here = histogram(diffs_here, bins=bins)[0]
  
@@ -200,7 +210,7 @@ def generate_measured_differences(redshift, sigma_oii, flux_limit, line_ratio,
 
 
 def generate_offset_cube(zmin, zmax, nz, sigma_min, sigma_max, nsigma, nflux_bins, snr_cut = 5.0, 
-                         plot=False, nproc = 1, timeout=8000.0):
+                         plot=False, nproc = 1, timeout=80000.0):
     """
 
     Parameters
@@ -233,10 +243,6 @@ def generate_offset_cube(zmin, zmax, nz, sigma_min, sigma_max, nsigma, nflux_bin
         with keys set to the name of the other line
  
     """
-    # Get LF and cosmo
-    lassigner = get_luminosity_assigner_oii()
-    cosmology = get_cosmology()
-
     # Cube axes
     redshifts = linspace(zmin, zmax, nz)
     sigmas = linspace(sigma_min, sigma_max, nsigma)
@@ -351,17 +357,21 @@ def generate_offset_cube(zmin, zmax, nz, sigma_min, sigma_max, nsigma, nflux_bin
 
         malmquist_dict[line_name] = malmquist_offsets
     print("\nCubes generated!")
-    pool.close()
+
+    if nproc > 1:
+        pool.close()
 
     return malmquist_dict, redshifts, sigmas, sigmas, bcens_oii_flux
 
 
 if __name__ == "__main__":
 
-    malmquist_dict, redshifts, sigmas_oii, sigmas_other, oii_flux_bins = generate_offset_cube(0.05, 0.5, 30, 7.0e-18, 1.78e-17, 30, 30, 
+    malmquist_dict, redshifts, sigmas_oii, sigmas_other, oii_flux_bins = generate_offset_cube(0.05, 0.5, 10, 7.0e-18, 1.78e-17, 10, 10, 
                                                                                               nproc = 12, plot=False)
     malmquist = MalmquistOffsetCube(malmquist_dict, redshifts, sigmas_oii, sigmas_other, oii_flux_bins)
-    malmquist.save_cube("malmquist_offsets_multi_proc_more_everything.fits")
+    malmquist.save_cube("malmquist_offsets_multi_1e8sources.fits")
+
+    #malmquist.save_cube("redshift_test_cube.fits")
     #malmquist = MalmquistOffsetCube.from_file("big_cube.fits")     
     #malmquist.save_cube("big_cube3.fits")
 

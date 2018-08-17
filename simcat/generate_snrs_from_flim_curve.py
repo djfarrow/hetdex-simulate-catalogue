@@ -70,6 +70,7 @@ def generate_snr_values(flux_limits, z, flux, limits_rescale=None):
     flims = flux_limits(array(z))
 
     # do a simple rescaling
+    # test for malmquist stuff
     flux_err = (limits_rescale*flims)/5.0
     flux_obs = flux + flux_err*normal(size=len(flims))
 
@@ -81,7 +82,8 @@ def generate_snr_values(flux_limits, z, flux, limits_rescale=None):
         snr[~ isfinite(snr)] = -99
         snr_obs[~ isfinite(snr_obs)] = -99
 
-    #flux_err = flux_err*0.0
+    # Also need to not add this!
+    # flux_err = flux_err*0.0
     
     return snr, snr_obs, flux_obs, flux_err
 

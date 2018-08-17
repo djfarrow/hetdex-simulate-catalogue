@@ -11,7 +11,8 @@ AUTHOR: Daniel Farrow (MPE)
 """
 import sys
 from six import iteritems, viewitems
-from numpy import array, ones, linspace, random, histogram, digitize, sum, pi, sqrt, mean, transpose 
+from numpy import (array, ones, linspace, random, histogram, digitize, sum, pi, sqrt, mean, 
+                  transpose, isnan, copy)
 from scipy.interpolate import RegularGridInterpolator
 from astropy.io.fits import PrimaryHDU, ImageHDU, BinTableHDU, Column, HDUList
 from astropy.io.fits import open as fitsopen
@@ -55,9 +56,8 @@ class MalmquistOffsetCube(object):
          print(self.oii_flux_bins)
 
          for line_name, cube in iteritems(self.offsets_dict):
-             # XXX SORT THIS...
-             self.interp_dict[line_name.upper()] = RegularGridInterpolator((self.redshift_bins[:10], self.sigma_oii_bins[:10], self.sigma_other_bins[:10], self.oii_flux_bins), cube, 
-                                                                           method="linear", bounds_error = True)
+             self.interp_dict[line_name.upper()] = RegularGridInterpolator((self.redshift_bins, self.sigma_oii_bins, self.sigma_other_bins, self.oii_flux_bins), cube, 
+                                                                           method="nearest", bounds_error = True)
 
      @classmethod
      def from_file(cls, filename):
@@ -138,13 +138,13 @@ class MalmquistOffsetCube(object):
              print("Invalid line choice! Please choose from {:s}".format(viewkeys(self.offsets_dict)))
 
          # Set bright OII flux to 0.0 offset
+         oii_fluxes = copy(oii_fluxes)
          over = oii_fluxes > self.oii_flux_bins[-1]
          oii_fluxes[over] = self.oii_flux_bins[-1]
 
          # Truncate fluxes under limit at limit
          under = oii_fluxes < self.oii_flux_bins[0]
          oii_fluxes[under] = self.oii_flux_bins[0]
-
 
          pts = transpose([redshifts, oii_sigmas, other_el_sigmas, oii_fluxes])
     
@@ -157,6 +157,13 @@ class MalmquistOffsetCube(object):
              print(min(other_el_sigmas), max(other_el_sigmas))
              print(min(oii_fluxes), max(oii_fluxes))
              raise(e)
+
+
+         if any(offs < -1):
+             print("""Warning! {:d} Malmquist bias offsets in regimes 
+                      without good offset measurements""".format(sum(offs < -98)))
+             print(pts[offs < -1])
+             offs[offs < -1] = 0.0
 
          return offs
 

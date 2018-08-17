@@ -10,6 +10,7 @@ import pytest
 from numpy import array, linspace, trapz, square, pi
 from mpmath import gammainc as gammainc_mpmath
 from simcat.universe import get_ew_assigner, get_luminosity_assigner_oii, get_luminosity_assigner, get_cosmology, wavelengths
+from simcat.generate_snrs_from_flim_curve import read_flim_file
 from simcat.bayesian_classification import (ew_prob, LFIntegrator, gamma_integral_limits, luminosity_likelihoods, 
                                             source_prob, prob_additional_line)
 
@@ -140,7 +141,10 @@ def test_lf_integrator(case, z, flim_file):
 
 def test_prob_additional_line(name, line_fluxes, addl_fluxes, zoiis, flim_file, epx_oii, epx_lae):
 
-    plae, poii = prob_additional_line(name, line_fluxes, array([0.0]), addl_fluxes, zoiis, flim_file)
+    flims = read_flim_file(flim_file) 
+    errors = array(0.2*flims(wavelengths[name]/wavelengths["LAE"] - 1.0)) 
+
+    plae, poii = prob_additional_line(name, line_fluxes, array([0.0]), addl_fluxes, errors, zoiis, flim_file)
 
     assert abs(plae[0] - epx_lae) < 0.01*epx_lae
     assert abs(poii[0] - epx_oii) < 0.01*epx_oii
@@ -163,12 +167,16 @@ def test_source_prob(z, fluxes, ew_obs, flim_file, addl_fluxes, addl_names, e_ra
     """
     Test source probability
     """
-    
+
+
     if type(addl_names) != type(None):
-        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], array([fluxes]), array([0.0]), [ew_obs], None, None, array(addl_fluxes), array(addl_names),
+
+        flims = read_flim_file(flim_file) 
+        errors = array([0.2*flims(wavelengths[x]/wavelengths["LAE"] - 1.0) for x in addl_names]) 
+        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], array([fluxes]), array([0.0]), [ew_obs], None, None, array(addl_fluxes), errors, array(addl_names),
                                                           flim_file, h=0.7)  
     else:
-        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], array([fluxes]), array([0.0]), [ew_obs], None, None, None, None,
+        posterior_odds, prob_lae_given_data = source_prob([100.0], [0.0], [z], array([fluxes]), array([0.0]), [ew_obs], None, None, None, None, None,
                                                           flim_file, h=0.7)  
 
     if e_ratio > 1e-40 : 

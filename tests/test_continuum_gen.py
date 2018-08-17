@@ -63,8 +63,8 @@ def test_add_noise_to_emission_lines(lambda_rest, z, minus_99, flux_limits):
     different noise for different lines and (b) -99.0 when 
     out of spectral range
     """
-    noises = add_noise_to_emission_lines(array([1e-18, 1e-18]), array([z, z]), array([lambda_rest, lambda_rest]), 
-                                         flux_limits)
+    noises, error = add_noise_to_emission_lines(array([1e-18, 1e-18]), array([z, z]), array([lambda_rest, lambda_rest]), 
+                                                flux_limits)
 
     out_of_range = noises[0] < -98
 
