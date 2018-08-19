@@ -1,3 +1,7 @@
+2018-08-19 Daniel Farrow
+
+  * simcat/prepare_random_cats.py: Modified to only use one line
+
 2018-08-17 Daniel Farrow
 
   *** Used in version 4 of the new sims ***

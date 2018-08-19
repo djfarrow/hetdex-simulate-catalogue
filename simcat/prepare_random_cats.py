@@ -197,7 +197,9 @@ def main(args=None):
         filter_z = Filter(conf.get("Filters", "z"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "z_lambda_eff"))  
 
     # Other emission lines to include
-    addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"]
+    # addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"]
+    addl_el_names = ["NeIII"] #, "H_beta", "OIII4959", "OIII5007"]
+
     other_els = array([wavelengths[x] for x in addl_el_names])
     rel_strengths = array([rel_line_strengths[x] for x in addl_el_names])
  
