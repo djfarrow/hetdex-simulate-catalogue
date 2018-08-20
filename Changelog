@@ -1,6 +1,14 @@
+2018-08-20 Daniel Farrow
+ 
+  ** Used for the randoms in version 4 of the new sims ***
+  
+  * simcat/prepare_random_cats.py: Use the Malmquist offset cube stuff.
+  * simcat/prepare_lognormal_cats.py: Minor bug fix. Only makes a difference
+                                      when you don't use any emission lines
+
 2018-08-19 Daniel Farrow
 
-  * simcat/prepare_random_cats.py: Modified to only use one line
+  * simcat/prepare_random_cats.py: Modified to only use one emission line
 
 2018-08-17 Daniel Farrow
 

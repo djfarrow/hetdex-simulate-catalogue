@@ -138,18 +138,23 @@ def process_catalogue(table, lower, upper, zmin, zmax, cosmo, conf, args, flux_l
 
         if type(addl_el_names) != type(None):
             addl_fluxes = array([stable[x] for x in addl_el_names])
+            addl_fluxes_error = array([stable[x + "_ERROR"] for x in addl_el_names])
         else:
             addl_fluxes = None
-
+            addl_fluxes_error = None
+     
         if not args.extended_output:
-            stable["lae_OII_odds_ratio"], stable["PLAE"], = source_prob(stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], 
+            stable["lae_OII_odds_ratio"], stable["PLAE"],   = source_prob(stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], 
                                                                         stable["FLUX_ERR"], stable["EW_OBS"], [None]*len(stable), None, addl_fluxes,
-                                                                        addl_el_names, conf.get('Simulation', 'flux_limits'), h=h) 
+                                                                        addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
+                                                                        malmquist_file = conf.get("Classification", "malmquist_file")) 
         else:
             stable["lae_OII_odds_ratio"], stable["PLAE"], stable["pdata_lae"], stable["pdata_oii"], stable["prior_lae"], stable["prior_oii"]  = \
                                                               source_prob(stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], 
                                                                           stable["FLUX_ERR"], stable["EW_OBS"], [None]*len(stable), None, addl_fluxes,
-                                                                          addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, extended_output=True) 
+                                                                          addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
+                                                                          extended_output=True,
+                                                                          malmquist_file = conf.get("Classification", "malmquist_file")) 
    
     if args.nsplit > 1:
         stable.write(args.out + '{:f}_{:d}.fits'.format(snr_lim, n))

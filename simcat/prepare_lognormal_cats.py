@@ -404,6 +404,7 @@ def prepare_lognormal_catalogue(args = None):
             addl_fluxes_error = array([table[x + "_ERROR"] for x in addl_el_names])
         else:
             addl_fluxes = None
+            addl_fluxes_error = None
 
         if not opts.extended_output:
             table["lae_OII_odds_ratio"], table["PLAE"],   = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
