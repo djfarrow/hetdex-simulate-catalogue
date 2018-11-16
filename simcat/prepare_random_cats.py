@@ -144,13 +144,13 @@ def process_catalogue(table, lower, upper, zmin, zmax, cosmo, conf, args, flux_l
             addl_fluxes_error = None
      
         if not args.extended_output:
-            stable["lae_OII_odds_ratio"], stable["PLAE"],   = source_prob(stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], 
+            stable["lae_OII_odds_ratio"], stable["PLAE"],   = source_prob(stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], stable["flux"], 
                                                                         stable["FLUX_ERR"], stable["EW_OBS"], [None]*len(stable), None, addl_fluxes,
                                                                         addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
                                                                         malmquist_file = conf.get("Classification", "malmquist_file")) 
         else:
             stable["lae_OII_odds_ratio"], stable["PLAE"], stable["pdata_lae"], stable["pdata_oii"], stable["prior_lae"], stable["prior_oii"]  = \
-                                                              source_prob(stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], 
+                                                              source_prob(stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], stable["flux"],
                                                                           stable["FLUX_ERR"], stable["EW_OBS"], [None]*len(stable), None, addl_fluxes,
                                                                           addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
                                                                           extended_output=True,
@@ -171,7 +171,7 @@ def main(args=None):
     parser.add_argument('file', type=str, help="The ransack catalogue (ascii format)")
     parser.add_argument("config_file", type=str, help="Config file")
     parser.add_argument('out', type=str, help="The output file")
-    parser.add_argument('--seed', default=None)
+    parser.add_argument('--seed', default=None, type=int)
     parser.add_argument('--fits', help="Input file in FITs format", action="store_true")
     parser.add_argument('--add-ew', action='store_true', help="Add equivalent width to the data")
     parser.add_argument('--add-self-error', type=float, default=-1.0, help="If positive, add a random error to the depth estimate")
@@ -182,7 +182,7 @@ def main(args=None):
     args = parser.parse_args(args=args)
     
     # get the cosmology of the simulation
-    h = 1.0
+    h = 0.7
     cosmo = get_cosmology(h=h)
   
     im_survey = ImagingSurvey()
@@ -256,7 +256,7 @@ def main(args=None):
 
     # open the randoms file from ransack
     if not args.fits:
-        table = Table.read(args.file, format='ascii', names=['ra', 'dec', 'ID'], data_start=2)
+        table = Table.read(args.file, format='ascii', names=['ra', 'dec', 'ID', 'polyid'], data_start=2)
     else:
         table = Table.read(args.file)
         table = table[1:]

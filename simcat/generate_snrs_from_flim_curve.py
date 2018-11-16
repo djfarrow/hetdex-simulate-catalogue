@@ -10,7 +10,7 @@ from argparse import ArgumentParser
 from astropy.table import Table
 from scipy.interpolate import interp1d
 from numpy import ones, array, errstate, isfinite
-from numpy.random import normal
+import numpy.random as nr
 
 def read_flim_file(filename, random_flim_noise=None):
     """
@@ -36,11 +36,13 @@ def read_flim_file(filename, random_flim_noise=None):
                        format='ascii') 
   
     flux_limits = interp1d(table_limit["redshift"], table_limit["centered1"], bounds_error=False, fill_value=0.0)
+ 
+    #flux_limits = lambda x : 4e-17*ones(len(x))
 
     return flux_limits
 
 
-def generate_snr_values(flux_limits, z, flux, limits_rescale=None):
+def generate_snr_values(flux_limits, z, flux, seed=None, limits_rescale=None):
     """
     Generate SNR values and return them
 
@@ -63,7 +65,9 @@ def generate_snr_values(flux_limits, z, flux, limits_rescale=None):
         The latter is just a noisy version
         of the first
     """
-    
+
+    nr.seed(seed=seed)    
+
     if limits_rescale is None:
         limits_rescale = ones(len(z))
 
@@ -72,7 +76,7 @@ def generate_snr_values(flux_limits, z, flux, limits_rescale=None):
     # do a simple rescaling
     # test for malmquist stuff
     flux_err = (limits_rescale*flims)/5.0
-    flux_obs = flux + flux_err*normal(size=len(flims))
+    flux_obs = flux + flux_err*nr.normal(size=len(flims))
 
     # avoid divide by zero errors. If noise is zero set SNR = 0
     with errstate(divide="ignore"):

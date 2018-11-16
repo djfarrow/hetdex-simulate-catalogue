@@ -9,7 +9,7 @@ from numpy import power, ones
 
 class ImagingSurvey(object):
 
-    def __init__(self, five_sig_mags = {"g" : 25.1}):
+    def __init__(self, five_sig_mags = {"g" : 25.1, "r" : 25.1, "z" : 25.1}):
 
         self.band_errors = {}
         

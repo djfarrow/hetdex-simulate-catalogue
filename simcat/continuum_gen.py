@@ -290,7 +290,7 @@ class ContinuumGenerator(object):
         # Continua in flambda
         continua = multiply(continua, exp(-1*taueff_matrix))
 
-        # Think this is wrong
+        # Think this is wrong - maybe EW estimates mess up otherwise though?
         ref_matrix = multiply(ref_matrix, exp(-1*taueff_matrix))
  
         # Loop over the other emission lines computing their
@@ -304,7 +304,11 @@ class ContinuumGenerator(object):
             addl_emission_line_fluxes = zeros((len(self.other_els), len(zs))) 
             for i, (wl_el_cen, rel_strength) in enumerate(zip(self.other_els, self.rel_strengths)):
 
-                addl_emission_line_fluxes[i,:] = rel_strength*elflux
+                if rel_strength > 0.0:
+                    addl_emission_line_fluxes[i,:] = rel_strength*elflux
+                else:
+                    addl_emission_line_fluxes[i,:] = 0
+
                 other_el_dict = self.compute_el_fluxes_in_bands(wl_el_cen*(1.0 + zs), addl_emission_line_fluxes[i,:], bands)
                 #print(addl_emission_line_fluxes[i,:])
                 #print(other_el_dict)               
@@ -344,6 +348,9 @@ class ContinuumGenerator(object):
             #ews = divide(elflux, flambda_over_band)
             #mags = -2.5*log10(band_averaged_fnu[band]) - 48.6
             #print(mags)
+
+        # XXX HACK!
+        # band_averaged_fnu["g"] = f_el_nu
  
         #plt.legend()
         #plt.show()

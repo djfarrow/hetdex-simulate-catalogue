@@ -3,7 +3,7 @@
 Carry out a Bayesian classification of a line source based off
 of Andrew Leung's paper (Leung+ 2016) and code.
 
-Author: Daniel Farrow 2019 (parts adapted from Andrew Leung)
+Author: Daniel Farrow 2018 (parts adapted from Andrew Leung)
 
 
 """
@@ -228,6 +228,9 @@ def luminosity_likelihoods(ras, decs, zs, fluxes, lf, lambda_, flim_file, delta_
 
     n_expected = vols*ns
 
+    for a, b, c, d in zip(ns, vols, zmins, zmaxes)[:10]:
+        print(a, b, c, d, lambda_)
+
     return prob_flux, n_expected
 
 def ew_prob(ews, zs, ew_assigner):
@@ -253,7 +256,7 @@ def ew_prob(ews, zs, ew_assigner):
     """
     w0s = ew_assigner.w0_func(zs)
     ews_rest = ews/(1.0 + zs)
-    prob_ew = exp(-0.95*ews_rest/w0s) - exp(-1.05*ews_rest/w0s) 
+    prob_ew = (exp(-0.95*ews_rest/w0s) - exp(-1.05*ews_rest/w0s))*(1.0/w0s)
 
     # Deal with negative EW as in Leung+ , negative EW only for
     # really noisey continuum values which should be for LAEs
@@ -296,7 +299,7 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, addl_
     """ 
 
     # Read in flux limits 
-    flims = read_flim_file(flim_file)
+    #flims = read_flim_file(flim_file)
     
     # Read in Malmquist bias file
     if malmquist_file:
@@ -308,10 +311,10 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, addl_
 
     # Error on additional line + error on prediction using relative line
     # strengths
-    flux_limits = flims(lambdas_line/wavelengths["LAE"] - 1.0)
-    stddevs = 0.2*flux_limits
+    #flux_limits = flims(lambdas_line/wavelengths["LAE"] - 1.0)
+    #stddevs = 0.2*flux_limits
     stddevs = addl_fluxes_error
-    stddevs_with_line = sqrt(square(stddevs) + square(rel_line_strengths[name]*line_flux_errors))
+    stddevs_with_line = sqrt(square(stddevs))# + square(rel_line_strengths[name]*line_flux_errors))
 
     max_ = 1.05*addl_fluxes
     min_ = 0.95*addl_fluxes
@@ -329,7 +332,7 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, addl_
         max_[ltzero] = 0.95*addl_fluxes[ltzero]
 
     # Probability line arose due to chance
-    pdata_lae = norm.cdf(max_, 0.0, stddevs) - norm.cdf(min_, 0.0, stddevs)  
+    pdata_lae = norm.cdf(max_, loc=0.0, scale=stddevs) - norm.cdf(min_, loc=0.0, scale=stddevs)  
 
     # Probability line is OII
     # Correct for Malmquist
@@ -345,14 +348,19 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, addl_
 
     # Expected flux too high due to Malmquist biasing
     expected_flux = rel_line_strengths[name]*line_fluxes + offsets
-    pdata_oii = norm.cdf(max_, expected_flux,  stddevs_with_line) - norm.cdf(min_, expected_flux, stddevs_with_line)
-    # pdata_oii_malm = norm.cdf(max_, expected_flux + offsets,  stddevs_with_line) - norm.cdf(min_, expected_flux + offsets, stddevs_with_line)
+    pdata_oii = norm.cdf(max_, loc=expected_flux,  scale=stddevs_with_line) - norm.cdf(min_, loc=expected_flux, scale=stddevs_with_line)
+    #pdata_oii_malm = norm.cdf(max_, expected_flux + offsets,  stddevs_with_line) - norm.cdf(min_, expected_flux + offsets, stddevs_with_line)
+
+    # Cheap integral
+    # pdata_oii = norm.pdf(addl_fluxes, loc=expected_flux,  scale=stddevs_with_line)*addl_fluxes
+    # pdata_lae = norm.pdf(addl_fluxes, loc=0.0,  scale=stddevs_with_line)*addl_fluxes
+
 
     # Output to file as test
-    # table = Table([line_fluxes, addl_fluxes, expected_flux, expected_flux + offsets, pdata_oii, pdata_oii_malm, stddevs_with_line, stddevs, 0.2*flux_limits], 
+    #table = Table([line_fluxes, addl_fluxes, expected_flux, expected_flux + offsets, pdata_oii, pdata_oii_malm, stddevs_with_line, stddevs, 0.2*flux_limits], 
     #              names=["flux_oii", "flux", "expected", "expected_flux_off", "pdata_oii", "pdata_oii_malm", "stddev_with_line", "stddevs", "stddevs_not_passed"])
 
-    # table.write("malm_test_{:s}.fits".format(name))
+    #table.write("malm_test_{:s}.fits".format(name))
 
     # Leave overall probability unchanged if line out of range or not measured
     out_of_range = (stddevs < 1e-30) | (addl_fluxes < -98)
@@ -371,7 +379,7 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, addl_
     return pdata_lae, pdata_oii
 
 
-def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, addl_fluxes, 
+def source_prob(ra, dec, zs, fluxes, true_fluxes, flux_errs, ews_obs, c_obs, which_color, addl_fluxes, 
                 addl_fluxes_error, addl_line_names, flim_file, h=0.67, extended_output=False, 
                 oii_zlim=0.05, malmquist_file=None):
     """
@@ -431,16 +439,6 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
 
     zs_oii = ((zs + 1.0)*wavelengths["LAE"])/wavelengths["OII"] - 1.0
 
-    # Carry out integrals of the luminosity function
-    print('Computing OII posteriors')
-    prob_flux_oii, noiis = luminosity_likelihoods(ra, dec, zs_oii, fluxes, lf_oii, wavelengths["OII"], flim_file)
-    print('Computing LAE posteriors')
-    prob_flux_lae, nlaes = luminosity_likelihoods(ra, dec, zs, fluxes, lf_lae, wavelengths["LAE"], flim_file)
-
-    # Compute the LAE/OII priors
-    prior_oii = noiis/(nlaes + noiis)
-    prior_lae = nlaes/(nlaes + noiis)
-
     # Probability of equivalent widths 
     prob_ew_lae = ew_prob(ews_obs, zs, lae_ew)
     prob_ew_oii = ew_prob(ews_obs, zs_oii, oii_ew)
@@ -456,6 +454,7 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
     if type(addl_line_names) != type(None):
         for line_name, taddl_fluxes, taddl_fluxes_errors in zip(addl_line_names, addl_fluxes[:], addl_fluxes_error[:]):
 
+            #print(true_fluxes - fluxes)
             tprob_lines_lae, tprob_lines_oii = prob_additional_line(line_name, fluxes, flux_errs, taddl_fluxes, taddl_fluxes_errors, zs_oii, flim_file, 
                                                                     malmquist_file = malmquist_file)
 
@@ -476,13 +475,29 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
             prob_lines_lae *= tprob_lines_lae
             prob_lines_oii *= tprob_lines_oii
 
+    # Carry out integrals of the luminosity function
+    print('Computing OII posteriors')
+    prob_flux_oii, noiis = luminosity_likelihoods(ra, dec, zs_oii, fluxes, lf_oii, wavelengths["OII"], flim_file, delta_l=0.05)
+    print('Computing LAE posteriors')
+    prob_flux_lae, nlaes = luminosity_likelihoods(ra, dec, zs, fluxes, lf_lae, wavelengths["LAE"], flim_file, delta_l=0.05)
+
+    # Compute the LAE/OII priors
+    prior_oii = noiis/(nlaes + noiis)
+    prior_lae = nlaes/(nlaes + noiis)
+
     # P(DATA|LAE), P(DATA|OII)
     prob_data_lae = prob_ew_lae*prob_flux_lae*prob_lines_lae
     prob_data_oii = prob_flux_oii*prob_ew_oii*prob_lines_oii
 
-    #prob_data_lae = prob_ew_lae*prob_flux_lae
-    #prob_data_oii = prob_flux_oii*prob_ew_oii
-   
+    #prob_data_lae = prob_lines_lae
+    #prob_data_oii = prob_lines_oii
+  
+    table = Table([prob_ew_lae, prob_flux_lae, prob_lines_lae, prob_ew_oii, prob_flux_oii, prob_lines_oii],
+                  names=["prob_ew_lae", "prob_flux_lae", "prob_lines_lae", "prob_ew_oii", 
+                         "prob_flux_oii", "prob_lines_oii"])
+
+    #table.write("probs_lae.fits")
+ 
     # Remove anything with too low an OII redshift
     prob_data_oii[zs_oii < oii_zlim] = 0.0
     prior_oii[zs_oii < oii_zlim] = 0.0
@@ -511,16 +526,5 @@ def source_prob(ra, dec, zs, fluxes, flux_errs, ews_obs, c_obs, which_color, add
         return posterior_odds, prob_lae_given_data
     else:
         return posterior_odds, prob_lae_given_data, prob_data_lae, prob_data_oii, prior_lae, prior_oii
-
-
-
-
-
-
-
-
-
-
-
 
 

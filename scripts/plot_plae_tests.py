@@ -9,9 +9,9 @@ AUTHOR: Daniel Farrow (MPE)
 
 import argparse
 import matplotlib.pyplot as plt
-from numpy import histogram, linspace, sqrt, isfinite, isnan
+from numpy import histogram, linspace, sqrt, isfinite, isnan, pi
 from astropy.table import Table
-from simcat.universe import wavelengths
+from simcat.universe import wavelengths, get_cosmology
 
 def read_danny_catalogue(fname):
     """
@@ -19,10 +19,40 @@ def read_danny_catalogue(fname):
     LAE redshifts and probabilities
     """
 
+    cosmo = get_cosmology(h = 1.0)
+
+    ztest = 3.4964420320395568
+    ftest = 5.8507246576825323e-17
+    delta = 0.05 # Must be small
+
     table = Table.read(fname)
-    #table = table[table["SNR"] > 9.0]
-    plae = table["PLAE"]
+    #table = table[table["z"] > 2.5]
+
+    ztrue = table["z_redshift_space_true"]
+
+    if ztrue[1] < 1.0:
+        ztest = (ztest + 1.0)*wavelengths["LAE"]/wavelengths["OII"] - 1.0
+
+    d = cosmo.luminosity_distance(ztrue).to('cm').value
+    lum = table["flux"]*4.0*pi*d*d
+    dtest = cosmo.luminosity_distance(ztest).to('cm').value
+    ltest = ftest*4.0*pi*dtest*dtest
+
+    #table = table[table["SNR"] > 8.0]
+    #table = table[(lum > ltest*(1.0 - delta)) & (lum < ltest*(1.0 + delta))]
+    #ztrue = table["z_redshift_space_true"]
+    #table = table[(ztrue > ztest*(1.0 - delta)) & (ztrue < ztest*(1.0 + delta)) ] 
+
+    #table = table[table["NeIII_ERROR"] > 1e-19]
+    #plae = table["prior_lae"]*table["pdata_lae"]/(table["prior_oii"]*table["pdata_oii"] + table["prior_lae"]*table["pdata_lae"])
+    #plae = table["plae_ratios"]
+
     z = table["z"]
+    plae = table["PLAE_new"]
+    #plae = table["plae_lae_ariel"]
+    #plae = table["plae_ratios"]
+
+    print(len(plae), ztrue[1], min(plae), max(plae))
 
     try:
         prior = table["prior_lae"] 
@@ -33,6 +63,8 @@ def read_danny_catalogue(fname):
         plae_leung = table["PLAE_leung"]
     except KeyError as e:
         plae_leung = None
+
+    prior = table["PLAE"]
 
     return z, plae, prior, plae_leung
 
@@ -63,8 +95,8 @@ def read_leung_cat(fname):
 
 def compute_prob_ratios(plae_lae, plae_oii, bins):
 
-    phist_lae = histogram(plae_lae, bins=bins)[0]
-    phist_oii = histogram(plae_oii, bins=bins)[0]
+    phist_lae = histogram(plae_lae[isfinite(plae_lae)], bins=bins)[0]
+    phist_oii = histogram(plae_oii[isfinite(plae_oii)], bins=bins)[0]
     ratio = 1.0*phist_lae/(phist_lae + phist_oii)
     
     return ratio
@@ -79,10 +111,12 @@ parser.add_argument('--leung-cat', help="Andrew Leung style catalogue")
 opts = parser.parse_args()
 
 # define bins
-bins = linspace(0, 1.0, 30)
+bins = linspace(0.0, 1.0, 60)
 bcens = 0.5*(bins[0:-1] + bins[1:])
-  
+
+print("Read in LAEs") 
 zlae_lae, plae_lae, priorlae_lae, plae_danny_leung_lae = read_danny_catalogue(opts.lae_catalogue)
+print("Read in OIIs")
 zlae_oii, plae_oii, priorlae_oii, plae_danny_leung_oii = read_danny_catalogue(opts.oii_catalogue)
 
 if opts.leung_cat:
@@ -124,8 +158,8 @@ plt.legend(loc='best')
 
 plt.figure(2)
 plt.title("Danny Catalogue")
-plt.plot(zlae_lae, plae_lae, 'r.', markersize=0.1)
-plt.plot(zlae_oii, plae_oii, 'b.', markersize=0.1)
+plt.plot(zlae_lae, plae_lae, 'r.', markersize=0.5)
+plt.plot(zlae_oii, plae_oii, 'b.', markersize=0.5)
 plt.xlabel("z assuming LAE")
 plt.ylabel("P(LAE|DATA)")
 plt.xlim(1.8, 3.6)

@@ -1,3 +1,39 @@
+2018-11-16 Daniel Farrow 
+
+   * scripts/plot_plae_comparisons.py: Special script to produce the test
+                                       plots that demonstrate the Malmquist
+				       and error propagation issues
+   * simcat/bayesian_ariel_style.py: New P(LAE) computation method by Ariel
+                                     and I. This is now the default
+   * scripts/add_prob_to_catalogue.py: New script to add P(LAE) to existing
+                                       catalogue
+   * simcat/prepare_lognormal_cats.py: Seed all the RNGs, compute EW also
+                                       from r-band, lots of commented lines
+				       which can be used for debugging
+   * simcat/prepare_random_cats.py: Read in polygon ids from input cat
+   * simcat/imaging.py: Added flux limits for other bands (just placeholder
+                                                           values)
+   * simcat/generate_snrs_from_flim_curve.py: Seed the random number generator
+   * simcat/equivalent_width.py: Added expression for exponential convolved
+      with a Gaussian
+   * simcat/continuum_gen.py: Added one commented line that can be
+     used for debugging and also a minor bug fix that only occures when
+     rel_strength = 0.0
+   * simcat/bayesian_classification.py: Several debugging lines. No
+   fundamental changes though. Going to get rid of this code anyway
+   * scripts/plot_plae_tests.py: Lots of new options and hacks but mostly not
+      used
+   * scripts/generate_n_v_r_file.py: Minor change - lower minimum x
+   * scripts/generate_malmquist_biased_dists.py: Minor change - just modified
+     the size of the cube
+   * simcat/continuum_gen.py: Some line I don't really understand but I 
+     think allows you to turn off an emission line by setting rel_strength <
+     0.0
+   * simcat/luminosity_assigner.py: Actually save the zs that are passed to LF
+     class
+   * simcat/universe.py: Added a commented line of code for debugging and some
+                         test cases (i.e. no actual change) 
+
 2018-08-20 Daniel Farrow
  
   ** Used for the randoms in version 4 of the new sims ***

@@ -16,8 +16,7 @@ import glob
 import argparse
 import ConfigParser
 import numpy.random as nr
-from numpy import array, pi, arange, linspace, sqrt, cos, deg2rad, multiply, divide, zeros
-from numpy import random
+from numpy import array, pi, arange, linspace, sqrt, cos, deg2rad, multiply, divide, zeros, square
 from scipy.interpolate import interp1d
 from astropy.table import Table
 from astropy import constants as const
@@ -30,7 +29,8 @@ from simcat.mangle import apply_mangle_mask
 from simcat.generate_snrs_from_flim_curve import read_flim_file, generate_snr_values
 from simcat.continuum_gen import Filter, ContinuumGenerator, add_noise_to_emission_lines
 from simcat.imaging import ImagingSurvey 
-from simcat.bayesian_classification import source_prob
+#from simcat.bayesian_classification import source_prob
+from simcat.bayesian_ariel_style import source_prob
 #from pyhetdex.selfunc.sensitivity_cube import SensitivityCube
 
 
@@ -175,6 +175,7 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
     print("Generating equivalent widths")
     # Base off of true redshift? Convert to observed-frame redshift
     table["EW_TRUE"] = ew.gen_ews(table["z_redshift_space_true"])*(1.0 + table["z_redshift_space_true"])
+    #table["EW_TRUE"] = 10.0
 
     # XXX table["lambda"] is (stupidly) always the LAE kambda
     print("Generating continuum fluxes!")
@@ -182,12 +183,21 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
                                                         table["lambda"]*(1.0 + table["z"]), 
                                                         table["z_realspace_true"], nsubs=nsubs)    
 
+    #table["g_fnu_true"] = fluxes["g_true"]
     table["g_fnu"] = fluxes["g"]
     table["r_fnu"] = fluxes["r"]
+    table["z_fnu"] = fluxes["z"]
 
-    # Add realistic noise XXX seed the RNG somehow!
-    table["g_fnu_obs"] = table["g_fnu"] + multiply(im_survey.return_flux_error("g", table["ra"], table["dec"]), 
-                                                   nr.normal(size=len(table["ra"])))
+    # Add realistic noise
+    table["g_fnu_err"] = im_survey.return_flux_error("g", table["ra"], table["dec"])
+    #table["g_fnu_err"] = 0.0
+    table["g_fnu_obs"] = table["g_fnu"] + multiply(table["g_fnu_err"], nr.normal(size=len(table["ra"])))
+ 
+    table["r_fnu_err"] = im_survey.return_flux_error("r", table["ra"], table["dec"])
+    table["r_fnu_obs"] = table["r_fnu"] + multiply(table["r_fnu_err"], nr.normal(size=len(table["ra"])))
+
+    table["z_fnu_err"] = im_survey.return_flux_error("z", table["ra"], table["dec"])
+    table["z_fnu_obs"] = table["z_fnu"] + multiply(table["z_fnu_err"], nr.normal(size=len(table["ra"])))
 
     table["rz_fnu_ratio"] = fluxes["r"]/fluxes["z"]
 
@@ -203,9 +213,22 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
 
     # Compute flux limit (assuming LAE)
     g_flambda = table["g_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs) 
-    table["EW_OBS"] = divide(table["FLUX_OBS"], g_flambda)
+    r_flambda = table["r_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs)
 
+    table["EW_OBS"] = divide(table["FLUX_OBS"], g_flambda)
+    table["EW_OBS_r"] = divide(table["FLUX_OBS"], r_flambda)
+
+    table["EW_ERR"] = abs(table["EW_TRUE"])*sqrt(square(table["g_fnu_err"]/table["g_fnu"])  + square(table["FLUX_ERR"]/table["flux"]))
+    table["EW_ERR_r"] = abs(table["EW_OBS_r"])*sqrt(square(table["g_fnu_err"]/table["g_fnu_obs"]) + square(table["FLUX_ERR"]/table["FLUX_OBS"]))
                                                               
+
+def infer_flambda(r_fnu, z_fnu, r_lambda, z_lambda, lambda_):
+    """
+    Infer the f_lambda at wavelength lambda_ from
+    fitting r and z fluxes with a power law
+
+    """
+
 
 def prepare_lognormal_catalogue(args = None):
 
@@ -214,14 +237,19 @@ def prepare_lognormal_catalogue(args = None):
     parser.add_argument("config_file", type=str, help="Config file")
     parser.add_argument("fname", type=str, help="Input file name")
     parser.add_argument("outname", type=str, help="Output file name")
-    parser.add_argument('--seed', default=None, help="Seed for RNG", type=int)
+    parser.add_argument('--seed', default=None, help="Seed for RNG", type=int) #XXX doesn't seem to work properly?
     parser.add_argument('--mangled_fn', default=None, help="Output masked file to the specified filename (default: None)", type=str)
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     parser.add_argument('--add-ew', action='store_true', help="Add equivalent width to the data")
     parser.add_argument('--shot_range', type=int, nargs=2, help="Range of Fleming file to loop over, only used when sensitivity cubes used. Default: 0,-1", default=[0, -1])
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
     opts = parser.parse_args(args=args)
-    
+   
+    # seed RNG
+    nr.seed(seed=opts.seed)
+    print(nr.rand(4))
+    opts.seed += 1
+ 
     # read config file 
     conf = ConfigParser.ConfigParser()
     conf.read(opts.config_file)
@@ -233,7 +261,7 @@ def prepare_lognormal_catalogue(args = None):
         filter_z = Filter(conf.get("Filters", "z"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "z_lambda_eff"))  
 
     # Other emission lines to include
-    addl_el_names = ["NeIII"] #, "H_beta", "OIII4959", "OIII5007"]
+    addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"]
     #addl_el_names = []
     other_els = array([wavelengths[x] for x in addl_el_names])
     rel_strengths = array([rel_line_strengths[x] for x in addl_el_names])
@@ -252,13 +280,15 @@ def prepare_lognormal_catalogue(args = None):
         lambda_ = wavelengths["LAE"]
         ew = get_ew_assigner("lae_gr17")
 
+        #ew = get_ew_assigner("lae_fixed")
         # The other emission lines should all have zero flux relative to 
         # the LyA
         rel_strengths = rel_strengths*0.0
         
         if opts.add_ew:
             # Leung 2016 HPS numbers for colour etc
-            c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=other_els, rel_strengths=rel_strengths)
+            c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=other_els, rel_strengths=rel_strengths,
+                                       seed_=opts.seed)
 
             # Add g-filter
             c_gen.filter_dict["g"] = filter_g
@@ -275,7 +305,8 @@ def prepare_lognormal_catalogue(args = None):
 
         if opts.add_ew:
              # Leung 2016 HPS numbers
-             c_gen = ContinuumGenerator(0.53, 0.28, filter_r, filter_z, other_els=other_els, rel_strengths=rel_strengths) 
+             c_gen = ContinuumGenerator(0.53, 0.28, filter_r, filter_z, other_els=other_els, rel_strengths=rel_strengths, 
+                                        seed_=opts.seed) 
 
              # Add g-filter
              c_gen.filter_dict["g"] = filter_g
@@ -292,10 +323,8 @@ def prepare_lognormal_catalogue(args = None):
 
     # read input
     table = Table.read(opts.fname)
-
-    rsamp = random.uniform(size=len(table)) < 0.2
+    rsamp = nr.uniform(size=len(table)) < 0.1
     #table = table[rsamp]
-
 
     # Stuff for old catalogue versions
     if opts.old_input:
@@ -328,6 +357,10 @@ def prepare_lognormal_catalogue(args = None):
         # Convert number density to this cosmology 
         table["ndens"] *= h*h*h
 
+
+    # add an ID and a wavelength
+    table["ID"] = arange(len(table["ra"]))
+    table["lambda"] = wavelengths["LAE"] # for simsrc compatibility
 
     print("Adding redshifts")
     add_observed_redshift(table, lambda_=lambda_)
@@ -371,15 +404,12 @@ def prepare_lognormal_catalogue(args = None):
         table["Ldist"] = Ldist
         table["flux"] = table["L"]/(4.0*pi*Ldist*Ldist)
  
-    # add an ID and a flux
-    table["ID"] = arange(len(table["ra"]))
-    table["lambda"] = wavelengths["LAE"] # for simsrc compatibility
-
     print("Generating SNR values")
     if not conf.has_option('Simulation', 'fleming_file'):
         flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits'))
+        opts.seed += 1
         # Has to be LAE redshift here 
-        table["SNR"], table["SNR_OBS"], table["FLUX_OBS"], table["FLUX_ERR"] = generate_snr_values(flux_limits, table["z"], table["flux"])
+        table["SNR"], table["SNR_OBS"], table["FLUX_OBS"], table["FLUX_ERR"] = generate_snr_values(flux_limits, table["z"], table["flux"], seed=opts.seed)
         detected = table["SNR_OBS"] > 5.0 # Has to correspond to flux in the flim file
     else:
         # XXX DOUBLE CHECK THE CORRECT REDSHIFT IS USED HERE!!!
@@ -406,17 +436,18 @@ def prepare_lognormal_catalogue(args = None):
             addl_fluxes = None
             addl_fluxes_error = None
 
+
         if not opts.extended_output:
-            table["lae_OII_odds_ratio"], table["PLAE"],   = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
-                                                                        table["FLUX_ERR"], table["EW_OBS"], [None]*len(table), None, addl_fluxes,
+            table["lae_OII_odds_ratio"], table["PLAE"],   = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["flux"], 
+                                                                        table["FLUX_ERR"], table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
                                                                         addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
-                                                                        malmquist_file = conf.get("Classification", "malmquist_file")) 
+                                                                        malmquist_file = None) #conf.get("Classification", "malmquist_file")) 
         else:
             table["lae_OII_odds_ratio"], table["PLAE"], table["pdata_lae"], table["pdata_oii"], table["prior_lae"], table["prior_oii"]  = \
-                                                              source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], 
-                                                                          table["FLUX_ERR"], table["EW_OBS"], [None]*len(table), None, addl_fluxes,
+                                                              source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["flux"],
+                                                                          table["FLUX_ERR"], table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
                                                                           addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, extended_output=True,
-                                                                          malmquist_file = conf.get("Classification", "malmquist_file")) 
+                                                                          malmquist_file = None) #conf.get("Classification", "malmquist_file")) 
  
     table.write(opts.outname)
 

@@ -18,10 +18,10 @@ wavelengths = { "LAE" : 1215.668,
 # Values and comment from Andrew Leung code:
 # Anders_Fritze_2003.dat, metallicity one-fifth solar
 rel_line_strengths = {"NeIII" : 0.416/1.791, # relative strength to OII
+#rel_line_strengths = {"NeIII" : 0.0, # relative strength to OII
                       "H_beta" : 1./1.791, 
                       "OIII4959" : 1.617/1.791, 
                       "OIII5007" : 4.752/1.791}      
-
 
 def get_cosmology(h=0.67):
     """
@@ -140,6 +140,13 @@ def get_luminosity_assigner_oii(h=0.7, case="ciardullo13", rseed=None, noisey=Fa
         parray = array(([power(10, x) for x in [-2.30, -2.12, -2.07, -2.07]]))
         alphas = array([-1.2, -1.2, -1.2, -1.2])
         zs = array([0.1, 0.2625, 0.3875, 0.5050])
+    elif case == "test_no_ev":
+        rlf_h = 0.7
+        larray = array([power(10, 42.0)])
+        parray =  array([power(10, -3.00)])
+        alphas = array([-1.2])
+        zs = array([0.1])
+
     else:
         raise Exception("Unrecognized luminosity function choice!")
 
@@ -178,7 +185,10 @@ def get_ew_assigner(case):
         w0s = [50.01, 100.01] 
     elif case == "oii_ci13":
         zs = [0.1, 0.2625, 0.3875, 0.5050]
-        w0s = [8, 11.5, 16.6, 21.5] 
+        w0s = [8, 11.5, 16.6, 21.5]
+    elif case == "lae_fixed":
+        zs = [2.5]
+        w0s = [120.0]
     else:
         raise Exception("EW assigner choice not supported!")
  

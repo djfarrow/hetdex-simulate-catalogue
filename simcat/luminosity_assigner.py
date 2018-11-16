@@ -2,7 +2,7 @@ from __future__ import (absolute_import, print_function)
 from scipy.integrate import quad
 from scipy.interpolate import interp1d
 from numpy import (seterr, linspace, power, exp, log10, trapz, array, digitize, 
-                   cumsum, pi, array, insert, arange)
+                   cumsum, pi, array, insert, arange, median)
 import numpy.random as rand
 from astropy.table import Table
 from scipy.special import gammainc, gammaincc, gamma
@@ -62,8 +62,8 @@ def gamma_integral_limits(s, min_, max_):
 
 def schechter_factory(Lstar, alpha, phi_star):
     """ Return a function that evaluates a Schecter function"""
+
     def schec(L):
-        #print(phi_star, Lstar, alpha)
         phi_L = phi_star*power(L/Lstar, alpha)*exp(-1.0*L/Lstar)
         return phi_L
 
@@ -125,7 +125,7 @@ class LuminosityAssigner():
             raise ValueError("Lstar, alpha or zs are not all of the same length")
 
         self.lf_h = lf_h 
-        self.zs = []
+        self.zs = zs
         self.iclfs = []
         self.flim = flim
         self.cosmo = cosmo 
@@ -233,8 +233,9 @@ class LuminosityAssigner():
         thisAlpha = self.alphas_func(zin)
         Lmin = self.return_lmin_at_z(zin)
 
-        if zin < self.zmin or zin > self.zmax:
-            raise Exception("Redshift {:f} out of valid range for LF {:f}<z<{:f}".format(zin, self.zmin, self.zmax))
+        # TODO: make safe for arrays
+        #if zin < self.zmin or zin > self.zmax:
+        #    raise Exception("Redshift {:f} out of valid range for LF {:f}<z<{:f}".format(zin, self.zmin, self.zmax))
 
         if normed: 
             sf = schechter_factory(thisLstar, thisAlpha, 1.0)
@@ -302,6 +303,7 @@ class LuminosityAssigner():
 
         Lmin = self.return_lmin_at_z(zin)
         Lmax = self.return_lmax_at_z(zin)
+
         lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.NLBINS))
         lfmod_unnorm = self.return_lf_at_z(zin, normed=False)
         n_per_mpc = trapz(lfmod_unnorm(lbins), x=lbins/self.Lstars_func(zin))        

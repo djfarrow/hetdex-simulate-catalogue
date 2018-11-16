@@ -66,16 +66,16 @@ had to rescale Leung's wavelenght versus sensitivity tabulation to correct for
 using 1216.0 for the z->wavelength conversion.
 
 """
-@pytest.mark.parametrize("flux, case, z, expected", [ (9e-17, "oii", 0.363298, 0.041268),
+@pytest.mark.parametrize("flux, case, z, expected", [ (9e-17, "oii", 0.363298, 0.041268), # 0.04115855628437545
                                                       (9e-17, "lae", 1.9, 0.147877),
-                                                      (9e-17, "lae", 3.18, 0.042753),
-                                                      (1.2e-16, "oii", 0.363262, 0.037168),
+                                                      (9e-17, "lae", 3.18, 0.042753), #0.04349920256021745
+                                                      (1.2e-16, "oii", 0.363262, 0.037168), 
                                                       (1.2e-16, "lae", 1.9, 0.100235),
                                                       (1.2e-16, "lae", 3.18, 0.022630)
                                                     ])
 def test_luminosity_likelihoods(flux, case, z, expected, flim_file):
     """
-    Compare luminoisty posteriors to results from Andrew Leungs code
+    Compare luminoisty likelihoods to results from Andrew Leungs code
     """ 
     lf = return_lassigner(case)
     if case == "lae":

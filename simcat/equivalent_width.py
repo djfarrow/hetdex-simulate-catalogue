@@ -10,9 +10,10 @@ Daniel Farrow 2018 (MPE)
 """
 from __future__ import absolute_import
 
-from numpy import log, exp
+from numpy import log, exp, sqrt, square
 from numpy.random import uniform, seed
 from scipy.interpolate import interp1d
+from scipy.special import erfc
 
 class EquivalentWidthAssigner(object):
     """
@@ -43,7 +44,11 @@ class EquivalentWidthAssigner(object):
 
         self.w0s = w0s
         self.zs = zs
-        self.w0_func = interp1d(self.zs, self.w0s, fill_value="extrapolate")
+        if len(self.zs) > 1:
+            self.w0_func = interp1d(self.zs, self.w0s, fill_value="extrapolate")
+        else:
+            self.w0_func = lambda x : self.w0s[0]
+
         seed(seed=seed_)
 
     def classification_correction(self, zin, ew_cut=20.0):
@@ -99,6 +104,53 @@ class EquivalentWidthAssigner(object):
             return exp(-1.0*w/w0)/w0
 
         return ew_func
+
+    def ew_func_convolved(self, z):
+        """
+        Return a function describing
+        the EW distribution convolved
+        with flux error
+
+        Parameters
+        ----------
+        z : float
+            redshift of EW function
+      
+        Returns
+        -------
+        ew_func_conv : callable
+            the EW function. Two arguments
+            EW and EW_ERROR
+
+        """
+
+        w0 = self.w0_func(z)
+
+        def ew_func_conv(w, werr):
+            """
+            The convolution of an error function
+            and a Gaussian, see e.g.
+
+            http://www.np.ph.bham.ac.uk/research_resources/programs/halflife/gauss_exp_conv.pdf
+
+            (accessed 09/11/2018)
+
+            or
+
+            Eli Grushka 1972 
+
+            https://pubs.acs.org/doi/abs/10.1021/ac60319a011
+
+            """
+            norm = 1.0/(2.0*w0)
+            werr2 = square(werr)
+            conv = norm*exp((werr2 - 2.0*w*w0)/(2.0*w0*w0))
+            conv = conv*erfc((werr2/w0 - w)/(sqrt(2.0)*werr))
+
+            return conv
+
+        return ew_func_conv
+
 
     def gen_ews(self, zin):
         """

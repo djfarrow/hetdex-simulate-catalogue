@@ -366,7 +366,7 @@ def generate_offset_cube(zmin, zmax, nz, sigma_min, sigma_max, nsigma, nflux_bin
 
 if __name__ == "__main__":
 
-    malmquist_dict, redshifts, sigmas_oii, sigmas_other, oii_flux_bins = generate_offset_cube(0.05, 0.5, 10, 7.0e-18, 1.78e-17, 10, 10, 
+    malmquist_dict, redshifts, sigmas_oii, sigmas_other, oii_flux_bins = generate_offset_cube(0.05, 0.5, 15, 7.0e-18, 1.78e-17, 15, 15, 
                                                                                               nproc = 12, plot=False)
     malmquist = MalmquistOffsetCube(malmquist_dict, redshifts, sigmas_oii, sigmas_other, oii_flux_bins)
     malmquist.save_cube("malmquist_offsets_multi_1e8sources.fits")
