@@ -35,6 +35,10 @@
                          test cases (i.e. no actual change) 
 
 2018-08-20 Daniel Farrow
+
+  * scripts/plot_wide_catalogue.py: Tool to plot long, thing catalogues
+
+2018-08-20 Daniel Farrow
  
   ** Used for the randoms in version 4 of the new sims ***
   
