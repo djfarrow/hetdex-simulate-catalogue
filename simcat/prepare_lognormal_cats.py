@@ -136,7 +136,8 @@ def compute_observer_position(Ly, Lz, zmin, phi_fov, theta_fov, cosmo):
 #    return detfrac
 
 
-def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_el_names, nsubs=60):
+def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_el_names, 
+                                 nsubs=60):
     """
     Add equivalent widths and emission lines to 
     simulation. Then carry out a Leung+ style
@@ -175,9 +176,8 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
     print("Generating equivalent widths")
     # Base off of true redshift? Convert to observed-frame redshift
     table["EW_TRUE"] = ew.gen_ews(table["z_redshift_space_true"])*(1.0 + table["z_redshift_space_true"])
-    #table["EW_TRUE"] = 10.0
 
-    # XXX table["lambda"] is (stupidly) always the LAE kambda
+    # Note table["lambda"] is (stupidly) always the LAE lambda
     print("Generating continuum fluxes!")
     fluxes, addl_emission_lines = c_gen.generate_fluxes(["g", "r", "z"], table["flux"], table["EW_TRUE"],
                                                         table["lambda"]*(1.0 + table["z"]), 
@@ -190,7 +190,6 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
 
     # Add realistic noise
     table["g_fnu_err"] = im_survey.return_flux_error("g", table["ra"], table["dec"])
-    #table["g_fnu_err"] = 0.0
     table["g_fnu_obs"] = table["g_fnu"] + multiply(table["g_fnu_err"], nr.normal(size=len(table["ra"])))
  
     table["r_fnu_err"] = im_survey.return_flux_error("r", table["ra"], table["dec"])
@@ -211,6 +210,11 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
             # we want to probability the lines appear by chance in the correct location for OII
             table[el_name], table[el_name + "_ERROR"] =  add_noise_to_emission_lines(addl_emission_lines[el_wl], table["zoii"], el_wl, flux_limits)
 
+            # Generate a special column where the error is forced to be Gaussian XXX NOT NEEDED, SAME AS OTHERWISE???
+            # table[el_name + "_FORCE_GAUSS"] = addl_emission_lines[el_wl] +  table[el_name + "_ERROR"]*nr.normal(size=len(table["ra"]))
+            # Out of spectral range sources
+            # (table[el_name + "_FORCE_GAUSS"])[table[el_name] < -98] = -99.0 
+
     # Compute flux limit (assuming LAE)
     g_flambda = table["g_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs) 
     r_flambda = table["r_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs)
@@ -220,7 +224,14 @@ def add_equivalent_width_and_els(table, ew, c_gen, im_survey, flux_limits, addl_
 
     table["EW_ERR"] = abs(table["EW_TRUE"])*sqrt(square(table["g_fnu_err"]/table["g_fnu"])  + square(table["FLUX_ERR"]/table["flux"]))
     table["EW_ERR_r"] = abs(table["EW_OBS_r"])*sqrt(square(table["g_fnu_err"]/table["g_fnu_obs"]) + square(table["FLUX_ERR"]/table["FLUX_OBS"]))
-                                                              
+
+    # Set random errors to see if it's some error propagation issue
+    #table["EW_ERR"] = abs(400.0*nr.normal(size=len(table["ra"])))
+
+    table["EW_OBS_FORCE_GAUSS"] = table["EW_TRUE"] + table["EW_ERR"]*nr.normal(size=len(table["ra"]))
+
+    # Ignore the errors
+    table["EW_ERR"] = 0.0
 
 def infer_flambda(r_fnu, z_fnu, r_lambda, z_lambda, lambda_):
     """
@@ -262,7 +273,6 @@ def prepare_lognormal_catalogue(args = None):
 
     # Other emission lines to include
     addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"]
-    #addl_el_names = []
     other_els = array([wavelengths[x] for x in addl_el_names])
     rel_strengths = array([rel_line_strengths[x] for x in addl_el_names])
 
@@ -274,13 +284,12 @@ def prepare_lognormal_catalogue(args = None):
     im_survey = ImagingSurvey()
 
     # work out wavelength and select luminosity function based on line 
-    h = 1.0 # everything in h=1 units XXX in 0.7 units
+    h = 1.0 # everything in h=1 units 
     line = conf.get('Simulation', 'line')
     if line == "LAE":
         lambda_ = wavelengths["LAE"]
-        ew = get_ew_assigner("lae_gr17")
-
-        #ew = get_ew_assigner("lae_fixed")
+        ew = get_ew_assigner("lae_gr17")   # Not the one with errors here
+        #ew = get_ew_assigner("lae_fixed")    # MUST BE CONSISTENT WITH PROB CODE!!
         # The other emission lines should all have zero flux relative to 
         # the LyA
         rel_strengths = rel_strengths*0.0
@@ -438,13 +447,13 @@ def prepare_lognormal_catalogue(args = None):
 
 
         if not opts.extended_output:
-            table["lae_OII_odds_ratio"], table["PLAE"],   = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["flux"], 
-                                                                        table["FLUX_ERR"], table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
-                                                                        addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
-                                                                        malmquist_file = None) #conf.get("Classification", "malmquist_file")) 
+            table["PLAE"] = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["flux"], 
+                                        table["FLUX_ERR"], table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
+                                        addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
+                                        malmquist_file = None) #conf.get("Classification", "malmquist_file")) 
         else:
-            table["lae_OII_odds_ratio"], table["PLAE"], table["pdata_lae"], table["pdata_oii"], table["prior_lae"], table["prior_oii"]  = \
-                                                              source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["flux"],
+            table["PLAE"], table["nlae"], table["noii"], table["PLAE_lum"], table["PLAE_ew"], table["PLAE_lines"]  = \
+                                                                          source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["flux"],
                                                                           table["FLUX_ERR"], table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
                                                                           addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, extended_output=True,
                                                                           malmquist_file = None) #conf.get("Classification", "malmquist_file")) 

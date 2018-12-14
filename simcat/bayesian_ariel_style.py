@@ -8,11 +8,14 @@ Author: Daniel Farrow 2018 (parts adapted from Andrew Leung)
 
 """
 
-from numpy import pi, square, exp, array, power, zeros, ones, isnan, sqrt
+from numpy import pi, square, exp, array, power, zeros, ones, isnan, sqrt, mean
 from simcat.universe import (get_cosmology, get_ew_assigner, get_luminosity_assigner, 
                              get_luminosity_assigner_oii, wavelengths, rel_line_strengths)
 
 from simcat.bayesian_classification import luminosity_likelihoods, LFIntegrator, prob_additional_line, ew_prob
+from simcat.equivalent_width import InterpolatedEW
+
+from astropy.table import Table
 
 def return_delta_volume(wl, lambda_, cosmo):
     """
@@ -37,7 +40,6 @@ def return_delta_volume(wl, lambda_, cosmo):
    
     # Minimum z for OII 
     bad_indices = zs < 0.05
-    zs[bad_indices] = 0.0
 
     dvdz = cosmo.differential_comoving_volume(zs)
     dvdz[bad_indices] = 0.0
@@ -142,13 +144,15 @@ def return_ew_n(ew_obs, ew_err, zs, ew_assigner):
        widths
     """
     ew_rest = ew_obs/(1. + zs)
-    ew_func = ew_assigner.ew_func_convolved(zs)
+    #ew_func = ew_assigner.ew_func_convolved(zs)
 
     #ew_func = ew_assigner.ew_function(zs)
-    w0s = ew_assigner.w0_func(zs)
 
-    new = ew_func(ew_rest, ew_err/(1.0 + zs))*ew_rest
-     
+    new = ew_assigner.return_new(zs, ew_rest)*ew_rest   
+
+    #table = Table([new/ew_rest, ew_rest, ew_err/(1.0 + zs)], names=["FEW", "EW_REST", "EW_ERR_REST"])    
+    #table.write("ew_test_{:2.1f}_interpfunc.fits".format(mean(zs)))
+ 
     #new = ew_func(ew_rest)*ew_rest
 
     return new
@@ -201,8 +205,11 @@ def source_prob(ra, dec, zs, fluxes, true_fluxes, flux_errs, ews_obs, ew_err, c_
     """
     print("Using Hubbles Constant of {:f}".format(h*100))
 
+
     lae_ew = get_ew_assigner('lae_gr17')
+    lae_ew_obs = InterpolatedEW("lae_log_ew_obs_lae_gr17_0_800_glim25.fits")
     oii_ew = get_ew_assigner('oii_ci13')
+    oii_ew_obs = InterpolatedEW("oii_log_ew_obs_0_600_glim25.fits")
     lf_lae = get_luminosity_assigner(ew_assigner=lae_ew, h=h)
     lf_oii = get_luminosity_assigner_oii(h=h)
     cosmo = get_cosmology(h=1.0)
@@ -223,28 +230,19 @@ def source_prob(ra, dec, zs, fluxes, true_fluxes, flux_errs, ews_obs, ew_err, c_
     dvol_oii = return_delta_volume(wls, wavelengths["OII"], cosmo)
 
     # EW factors
-    ew_n_lae = return_ew_n(ews_obs, ew_err, zs, lae_ew)
-    ew_n_oii = return_ew_n(ews_obs, ew_err, zs_oii, oii_ew)
+    ew_n_lae = return_ew_n(ews_obs, ew_err, zs, lae_ew_obs)
+    ew_n_oii = return_ew_n(ews_obs, ew_err, zs_oii, oii_ew_obs)
 
-    # Always LAE according to Leung+
+    # Always LAE according to Leung+ (seems to be true in the sims, very, very rare for OII)
+    # Might need to change if EW_ERR grows for OII
     ew_n_oii[ews_obs < 0.0] = 0.0
 
-    #ew_n_lae = ew_prob(ews_obs, zs, lae_ew)
-    #ew_n_oii = ew_prob(ews_obs, zs_oii, oii_ew)
-
-
-    print(ew_n_lae[:10])
-
-    # XXX Turn off EW fitting 
-    #ew_n_lae = ones(len(wls))
-    #ew_n_oii = ones(len(wls))
+    # Upper limit of the OII EW tabulation
+    ew_n_oii[ews_obs > 600.0] = 0.0
 
     # Luminosity function factors
-    #lf_n_lae = ones(len(ew_n_lae))
-    #lf_n_oii = ones(len(ew_n_lae))
     lf_n_lae = return_lf_n(true_fluxes, zs, lf_lae, cosmo, wavelengths["LAE"])
     lf_n_oii = return_lf_n(true_fluxes, zs_oii, lf_oii, cosmo, wavelengths["OII"])
-
 
     # Add additional lines to classification probability
     prob_lines_lae = 1.0
@@ -276,11 +274,22 @@ def source_prob(ra, dec, zs, fluxes, true_fluxes, flux_errs, ews_obs, ew_err, c_
 
 
     # Expected number divided by infinitesimal EW and L ranges
-    nlae = ew_n_lae*lf_n_lae*dvol_lae*prob_lines_lae 
-    noii = ew_n_oii*lf_n_oii*dvol_oii*prob_lines_oii
+    nlae = lf_n_lae*dvol_lae
+    noii = lf_n_oii*dvol_oii
+    prob_lae_given_data_justlum = nlae/(nlae + noii)
 
+    nlae_ew = nlae*ew_n_lae
+    noii_ew = noii*ew_n_oii
+    prob_lae_given_data_lum_ew = nlae_ew/(nlae_ew + noii_ew)
 
+    nlae_lines = nlae*prob_lines_lae
+    noii_lines = noii*prob_lines_oii
+    prob_lae_given_data_lum_lines = nlae_lines/(nlae_lines + noii_lines)
+
+    nlae = nlae*prob_lines_lae*ew_n_lae
+    noii = noii*prob_lines_oii*ew_n_oii
     prob_lae_given_data = nlae/(nlae + noii)
+
 
     #n = 400
     #print("lf_n_lae          lf_n_oii       nlae      noii     dvol_lae dvol_oii    plae")
@@ -292,9 +301,9 @@ def source_prob(ra, dec, zs, fluxes, true_fluxes, flux_errs, ews_obs, ew_err, c_
     #print(zip(ew_n_lae[:10], ew_n_oii[:10]))
 
     if not extended_output:
-        return zeros(len(prob_lae_given_data)), prob_lae_given_data
+        return prob_lae_given_data
     else:
-        return zeros(len(prob_lae_given_data)), prob_lae_given_data, nlae, noii, lf_n_lae, lf_n_oii
+        return prob_lae_given_data, nlae, noii, prob_lae_given_data_justlum, prob_lae_given_data_lum_ew, prob_lae_given_data_lum_lines 
 
 
 

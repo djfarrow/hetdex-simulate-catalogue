@@ -140,6 +140,8 @@ def add_noise_to_emission_lines(fluxes, z, lambda_rest, flux_limits, snr_cut=5.0
 
     Returns
     -------
+    fluxes_true: array
+        true emission lines fluxes
     fluxes : array
         noisy fluxes for the emission line
     noise_levels: array

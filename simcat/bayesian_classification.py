@@ -10,7 +10,7 @@ Author: Daniel Farrow 2018 (parts adapted from Andrew Leung)
 
 from __future__ import absolute_import, print_function
 
-from numpy import pi, square, exp, array, power, zeros, ones, isnan, sqrt
+from numpy import pi, square, exp, array, power, zeros, ones, isnan, sqrt, abs
 from astropy.table import Table
 from scipy.stats import norm
 from scipy.special import gammainc, gammaincc, gamma
@@ -347,20 +347,20 @@ def prob_additional_line(name, line_fluxes, line_flux_errors, addl_fluxes, addl_
         offsets = 0.0    
 
     # Expected flux too high due to Malmquist biasing
-    expected_flux = rel_line_strengths[name]*line_fluxes + offsets
-    pdata_oii = norm.cdf(max_, loc=expected_flux,  scale=stddevs_with_line) - norm.cdf(min_, loc=expected_flux, scale=stddevs_with_line)
+    expected_flux = rel_line_strengths[name]*line_fluxes #+ offsets
+    #pdata_oii = norm.cdf(max_, loc=expected_flux,  scale=stddevs_with_line) - norm.cdf(min_, loc=expected_flux, scale=stddevs_with_line)
     #pdata_oii_malm = norm.cdf(max_, expected_flux + offsets,  stddevs_with_line) - norm.cdf(min_, expected_flux + offsets, stddevs_with_line)
 
     # Cheap integral
-    # pdata_oii = norm.pdf(addl_fluxes, loc=expected_flux,  scale=stddevs_with_line)*addl_fluxes
-    # pdata_lae = norm.pdf(addl_fluxes, loc=0.0,  scale=stddevs_with_line)*addl_fluxes
+    pdata_oii = norm.pdf(addl_fluxes, loc=expected_flux,  scale=stddevs_with_line)*abs(addl_fluxes)
+    pdata_lae = norm.pdf(addl_fluxes, loc=0.0,  scale=stddevs_with_line)*abs(addl_fluxes)
 
 
     # Output to file as test
-    #table = Table([line_fluxes, addl_fluxes, expected_flux, expected_flux + offsets, pdata_oii, pdata_oii_malm, stddevs_with_line, stddevs, 0.2*flux_limits], 
-    #              names=["flux_oii", "flux", "expected", "expected_flux_off", "pdata_oii", "pdata_oii_malm", "stddev_with_line", "stddevs", "stddevs_not_passed"])
+    # table = Table([(1.0 + zoiis)*wavelengths["OII"]/wavelengths["LAE"] - 1.0, line_fluxes, addl_fluxes, expected_flux, expected_flux + offsets, pdata_lae, pdata_oii, stddevs_with_line, stddevs], 
+    #              names=["z", "flux", "flux_other", "expected", "expected_flux_off", "pdata_lae", "pdata_oii", "stddev_with_line", "stddevs"])
 
-    #table.write("malm_test_{:s}.fits".format(name))
+    # table.write("test_oii_{:s}_3.fits".format(name))
 
     # Leave overall probability unchanged if line out of range or not measured
     out_of_range = (stddevs < 1e-30) | (addl_fluxes < -98)

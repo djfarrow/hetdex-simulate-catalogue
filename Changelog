@@ -1,3 +1,16 @@
+2018-12-14 Daniel Farrow
+
+  *** Version which produces P(LAE) correct to around 1% ***
+
+ * simcat/prepare_lognormal_cats.py: Added Gaussianized EW_OBS, but doesn't
+                                     use it. No major changes
+ * scripts/add_prob_to_catalogue.py: Accept the new output of source prob
+ * simcat/equivalent_width.py: Add InterpolatedEW class
+ * simcat/continuum_gen.py: Added extra comment
+ * simcat/bayesian_classification.py: Commented out unused stuff
+ * simcat/bayesian_ariel_style.py: Use InterpolatedEW class
+ * scripts/plot_plae_tests.py: Plot other probs
+
 2018-11-16 Daniel Farrow 
 
    * scripts/plot_plae_comparisons.py: Special script to produce the test

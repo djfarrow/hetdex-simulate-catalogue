@@ -10,10 +10,107 @@ Daniel Farrow 2018 (MPE)
 """
 from __future__ import absolute_import
 
-from numpy import log, exp, sqrt, square
+from numpy import log, exp, sqrt, square, copy, log10, isfinite, digitize, array, zeros
 from numpy.random import uniform, seed
-from scipy.interpolate import interp1d
+from scipy.integrate import quad
+from scipy.interpolate import interp1d, RegularGridInterpolator 
 from scipy.special import erfc
+from astropy.io import fits
+
+class NonFiniteInterpolationCube(Exception):
+    pass 
+
+
+class InterpolatedEW(object):
+     """
+     Return the EW function by interpolating
+     an input table
+
+     Parameters
+     ----------
+     filename : str
+         a file containing the z, EW 
+         and n values
+
+     XXX TODO: Functions not properly normalised out to infinity,
+                need to do this?
+     """
+
+     def __init__(self, filename, ):
+
+         hdus = fits.open(filename)
+         self.zbcens = hdus["REDSHIFT"].data
+         ew = hdus["EW_BCENS"].data
+         data = hdus["Primary"].data
+
+         self.minz = min(self.zbcens)
+         self.maxz = max(self.zbcens)
+         self.minew = min(ew)
+         self.maxew = max(ew)
+
+         if not all(isfinite(data).flatten()):
+            raise NonFiniteInterpolationCube("Non finite values in the EW interpolation cube: {:s}".format(filename))
+
+
+         # Do linear interpolation in EW, but not in z so we can always normalize the functions explicitly
+         #self.interpolators = []
+         #for i in range(len(self.zbcens)):
+# 
+#             # If all zero skip:
+#             if all(data[i, :] < 1e-99):
+#                 self.interpolators.append(lambda x : 0.0)
+#                 continue    
+# 
+#             # Interpolation in log space
+#             interpo_log = interp1d(log10(ew), data[i, :], kind='linear', bounds_error=False)
+#             interpo = lambda x : interpo_log(log10(x))
+#
+#             # Normalize
+#             #norm, err = quad(interpo, self.minew, self.maxew, limit=200)
+#             norm = 1.0
+#             self.interpolators.append(lambda x : interpo(x)/norm)
+     
+#         self.interpolators = array(self.interpolators)
+#         self.zinterpo = interp1d(self.zbcens, range(len(self.zbcens)), kind="nearest")
+         
+         # Tool to find the z bin
+         #def return_z_bin(zin):
+         #    bins = self.zinterpo(zin)
+         #    return array(bins, dtype=int)
+        
+         #self.return_z_bin = return_z_bin
+         self.interpolator = RegularGridInterpolator((self.zbcens, log10(ew)), data, method="linear", bounds_error=False)
+
+
+     def return_new(self, z, ew):
+         """
+         Return the interpolated values 
+         at z and EW. If outside of interpolation
+         range set to last value in interpolation
+         range (not sure why this isn't default
+         for nearest method).
+
+         """
+         znew = copy(z)
+         ewnew = copy(ew)
+
+         znew[z < self.minz] = self.minz
+         znew[z > self.maxz] = self.maxz
+
+         ewnew[ew < self.minew] = self.minew
+         ewnew[ew > self.maxew] = self.maxew
+
+         #zbins = self.return_z_bin(znew)
+         #interp_vals = zeros(len(z))
+
+         # Loop over the redshift slices and interpolate in them
+         #for zb in range(len(self.zbcens)):
+         #    sel = (zbins == zb)
+         #    interp_vals[sel] = self.interpolators[zb](ewnew[sel])
+
+         interp_vals = self.interpolator((znew, log10(ewnew)))
+
+         return interp_vals
 
 class EquivalentWidthAssigner(object):
     """
@@ -141,6 +238,14 @@ class EquivalentWidthAssigner(object):
 
             https://pubs.acs.org/doi/abs/10.1021/ac60319a011
 
+
+            Parameters
+            ----------
+            w : array 
+               the measured EW
+            werr : array
+               the standard deviation of the 
+               distribution (i.e. the error on w)
             """
             norm = 1.0/(2.0*w0)
             werr2 = square(werr)

@@ -18,7 +18,7 @@ opts = parser.parse_args()
 
 
 # Other emission lines to include, set to None to not use this
-addl_el_names = None # ["NeIII", "H_beta", "OIII4959", "OIII5007"]
+addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"]
 
 table = Table.read(opts.filename)
 
@@ -33,13 +33,10 @@ else:
 
 #ewerr_save = table["EW_ERR"]
 table["EW_ERR"] = 0
-table["lae_OII_odds_ratio_new"], table["PLAE_new"], = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["flux"], 
-                                                                  table["FLUX_ERR"], table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
-                                                                  addl_fluxes_error, addl_el_names, "../common_configuration_stuff/Line_flux_limit_5_sigma_baseline.dat", h=opts.h0, 
-                                                                  malmquist_file = None)
-
+table["PLAE"], table["nlae"], table["noii"], table["PLAE_lum"], table["PLAE_ew"], table["PLAE_lines"]  = source_prob(table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["flux"], 
+                                                                                                                     table["FLUX_ERR"], table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
+                                                                                                                     addl_fluxes_error, addl_el_names, "../common_configuration_stuff/Line_flux_limit_5_sigma_baseline.dat", h=opts.h0, 
+                                                                                                                     malmquist_file = None, extended_output=True)
 #table["EW_ERR"] = ewerr_save 
 
 table.write(opts.ofilename)
-
-
