@@ -123,7 +123,7 @@ if opts.leung_cat:
 # Leung plot using Danny catalogue
 #
 if type(plae_danny_leung_lae) != type(None) :
-    ratio_danny_leung = compute_prob_ratios(plae_danny_leung_lae, plae_danny_leung_oii, bins)
+    ratio_danny_leung, phist_lae_leung, phist_oii_leung = compute_prob_ratios(plae_danny_leung_lae, plae_danny_leung_oii, bins)
     plt.plot(bcens, ratio_danny_leung - bcens, 'k^', linestyle="-.", label="Danny cat, Leung Prob")
 
 #

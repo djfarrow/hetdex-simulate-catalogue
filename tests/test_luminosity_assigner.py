@@ -15,29 +15,27 @@ import matplotlib.pyplot as plt
 from numpy import histogram, log10, linspace, ones, array, power, trapz, sqrt, sum
 import numpy.random as rand
 from simcat.luminosity_assigner import LuminosityAssigner
-from simcat.universe import get_luminosity_assigner, get_luminosity_assigner_oii, get_ew_assigner
+from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
 
-
-#@pytest.fixture(scope="module", params=["oii", "lae"])
-def return_lassigner(request):
+def return_lassigner(config, request):
     """ Fixture to allow looping over LF functions """
     if request == "oii": 
-        return get_luminosity_assigner_oii()
+        return LuminosityAssigner.from_config(config, "OII_LF")
     elif request == "lae":
-        return get_luminosity_assigner()
+        return  LuminosityAssigner.from_config(config, "LAE_LF")
     else:
         raise Exception("Unrecognized LF type")
 
 @pytest.mark.parametrize("z, lfname", [(1.5, "lae"), (2.5, "lae"), (3.5, "lae"),
                                        (0.05, "oii"), (0.25, "oii"), (0.5, "oii")])
-def test_number_density(z, lfname):
+def test_number_density(config, z, lfname):
     """ 
     Test the function that returns the number density.
     Compare to reference where Lmax = 1000*Lmin and
     the number of Lbins is 200000. Also tests the
     number of z-bins in the number density interpolation"""
 
-    lassigner = return_lassigner(lfname) 
+    lassigner = return_lassigner(config, lfname) 
     lmin = lassigner.return_lmin_at_z(z)
     lmax = 2.0*lassigner.return_lmax_at_z(z) # larger Lmax than used in lassigner
 
@@ -57,10 +55,10 @@ def test_number_density(z, lfname):
 
 @pytest.mark.parametrize("z, lfname", [(1.5, "lae"), (2.5, "lae"), (3.5, "lae"),
                                        (0.05, "oii"), (0.25, "oii"), (0.5, "oii")])
-def test_luminosities(z, lfname, plot = False):
+def test_luminosities(config, z, lfname, plot = False):
     """ Test luminosity assignment - at fixed z. """
  
-    lassigner = return_lassigner(lfname) 
+    lassigner = return_lassigner(config, lfname) 
     lmin = lassigner.return_lmin_at_z(z)
     lmax = lassigner.return_lmax_at_z(z) 
  
@@ -117,20 +115,22 @@ def test_luminosities(z, lfname, plot = False):
 # The expected answers here are the expected n-density
 # increase according to Leung+ 2016
 @pytest.mark.parametrize("z, ans", [(2.1, 1.49), (3.1, 1.22)])
-def test_lf_ew_interface(z, ans):
+def test_lf_ew_interface(config, z, ans):
     """
     Test that passing an EquivalentWidthAssigner
     to the LuminosityAssigner results in number density
     increase due to correcting for LAEs with EW<20 that
     did not appear in the LFs
     """
-    la_plus_ew = get_luminosity_assigner(ew_assigner=get_ew_assigner("lae_gr17"))    
-    la = get_luminosity_assigner()
+    la_plus_ew = LuminosityAssigner.from_config(config, "LAE_LF", 
+                                                ew_assigner=EquivalentWidthAssigner.from_config(config, 'LAE_EW')) 
+
+    la = LuminosityAssigner.from_config(config, "LAE_LF")
 
     n = la.n_with_completeness(z)
     n_plus_ew_corr = la_plus_ew.n_with_completeness(z)
   
-    assert abs(n_plus_ew_corr/n - ans) < 0.01
+    assert abs(n_plus_ew_corr/n - ans) < 0.02
 
 
 #test_luminosities(2.5, "lae", plot=True)

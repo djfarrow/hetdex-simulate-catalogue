@@ -1,3 +1,27 @@
+2018-01-15 Daniel Farrow
+
+Switched to doing classification in separate module
+
+Removed the following and put them in new module:
+  * scripts/add_prob_to_catalogue.py
+  * tests/test_bayesian.py
+  * tests/test_equivalent_width.py
+
+Modified these to use new module
+ * scripts/plot_plae_tests.py: Added extra P(LAE)s to plot
+ * simcat/luminosity_assigner.py: Now relies on module for LF
+ * simcat/prepare_lognormal_cats.py: Now uses a config file, and the new
+    module
+
+Modified tests for new module. Also using a conftest now to avoid 
+repeating code
+ 
+ * tests/conftest.py
+ * tests/data/universe.cfg
+ * tests/test_luminosity_assigner.py
+ * tests/test_malmquist.py
+
+
 2018-12-14 Daniel Farrow
 
   *** Version which produces P(LAE) correct to around 1% ***

@@ -17,14 +17,15 @@ from scipy.signal import fftconvolve
 from numpy import (array, linspace, trapz, ones, fabs, isinf, zeros, isfinite, 
                    sqrt, random, histogram, pi, isnan)
 from astropy.table import Table
-from simcat.universe import get_luminosity_assigner_oii, get_cosmology, rel_line_strengths
+
+from simcat.universe import   rel_line_strengths
+
+
+from simcat.luminosity_assigner import LuminosityAssigner
+from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
+from line_classifier.misc.tools import generate_cosmology_from_config
 from simcat.prepare_random_cats import generate_redshifts
 from simcat.malmquist_offsets import MalmquistOffsetCube
-
-@pytest.fixture(scope='module')
-def datadir():
-    """ Return a py.path.local object for the test data directory"""
-    return py.path.local(os.path.dirname(__file__)).join('data')
 
 @pytest.fixture(scope='module')
 def flim_file(datadir):
@@ -35,20 +36,22 @@ def malmquist(datadir):
     filename = datadir.join("malmquist_offsets_multi.fits").strpath
     return MalmquistOffsetCube.from_file(filename)         
 
+
 @pytest.mark.parametrize("redshift", [0.25])
 @pytest.mark.parametrize("line_name", ["NeIII", "OIII5007"])
 @pytest.mark.parametrize("sigma_oii", [7e-18, 8e-18, 9.9e-18])
 @pytest.mark.parametrize("sigma_other_el", [7e-18, 8e-18, 9.9e-18])
-def test_malmquist_with_obs_flux(malmquist, line_name, redshift, sigma_oii, sigma_other_el):
+def test_malmquist_with_obs_flux(config, malmquist, line_name, redshift, sigma_oii, sigma_other_el):
     """ 
     Compare the Malmquist code to 
     a Monte-Carlo generated distribution 
     """
-    line_ratio = rel_line_strengths[line_name] 
+    line_ratio = config.getfloat("RelativeLineStrengths", line_name)
     flim = sigma_oii*5.0
     NSOURCES = 1000000 #10M is sensible number
-    lassigner = get_luminosity_assigner_oii()
-    cosmology = get_cosmology()
+    lassigner = LuminosityAssigner.from_config(config, "OII_LF")
+    cosmology = generate_cosmology_from_config(config)
+ 
 
     # Compare to simple Gaussian
     combined_sigma = sqrt(line_ratio*line_ratio*sigma_oii*sigma_oii + sigma_other_el*sigma_other_el)
