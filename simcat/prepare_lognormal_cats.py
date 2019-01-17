@@ -220,7 +220,7 @@ def add_equivalent_width_and_els(config, table, ew, c_gen, im_survey, flux_limit
     table["EW_ERR_r"] = abs(table["EW_OBS_r"])*sqrt(square(table["g_fnu_err"]/table["g_fnu_obs"]) + square(table["FLUX_ERR"]/table["FLUX_OBS"]))
 
     # Ignore the errors
-    table["EW_ERR"] = 0.0
+    # table["EW_ERR"] = 0.0
 
 
 def prepare_lognormal_catalogue(args = None):
