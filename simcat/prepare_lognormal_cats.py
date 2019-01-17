@@ -31,6 +31,7 @@ from simcat.mangle import apply_mangle_mask
 from simcat.generate_snrs_from_flim_curve import read_flim_file, generate_snr_values
 from simcat.continuum_gen import Filter, ContinuumGenerator, add_noise_to_emission_lines
 from simcat.imaging import ImagingSurvey 
+from simcat.extinction_wrapper import extinction_at_position
 #from pyhetdex.selfunc.sensitivity_cube import SensitivityCube
 
 
@@ -396,21 +397,28 @@ def prepare_lognormal_catalogue(args = None):
         Ldist = array(cosmo.luminosity_distance(table["z_realspace_true"]).to('cm'), dtype=float)
         table["Ldist"] = Ldist
         table["flux"] = table["L"]/(4.0*pi*Ldist*Ldist)
+    
+        # Flux with galactic extinction
+        lambda_obs = config.getfloat("wavelengths", "LAE")*(1.0 + table["z"]) 
+        table["E(B-V)"], table["EXTINCTION"] = extinction_at_position(table["ra"], table["dec"], lambda_obs)
+        table["flux_extincted"] = table["flux"]*table["EXTINCTION"]
  
     print("Generating SNR values")
     if not config.has_option('Simulation', 'fleming_file'):
         flux_limits = read_flim_file(config.get('Simulation', 'flux_limits'))
         opts.seed += 1
         # Has to be LAE redshift here 
-        table["SNR"], table["SNR_OBS"], table["FLUX_OBS"], table["FLUX_ERR"] = generate_snr_values(flux_limits, table["z"], table["flux"], seed=opts.seed)
+        table["SNR"], table["SNR_OBS"], table["FLUX_OBS_EXTINCTED"], table["FLUX_ERR_EXTINCTED"] = generate_snr_values(flux_limits, table["z"], table["flux_extincted"], seed=opts.seed)
         detected = table["SNR_OBS"] > 5.0 # Has to correspond to flux in the flim file
     else:
-        # XXX DOUBLE CHECK THE CORRECT REDSHIFT IS USED HERE!!!
+        # XXX DOUBLE CHECK THE CORRECT REDSHIFT IS USED HERE!!! XXX don't use table["lambda"]
         table["DETFRAC"]  = apply_sencubes(table["ra"], table["dec"], table["lambda"]*(1.0 + table["z"]), table["flux"], 
                                            config.get('Simulation', 'fleming_file'), config.get('Simulation', 'sencube_template'), 
                                            start=opts.shot_range[0], end=opts.shot_range[1])
         detected = table["DETFRAC"] > nr.uniform(0.0, 1.0, size=len(table))
 
+    table["FLUX_OBS"] = table["FLUX_OBS_EXTINCTED"]/table["EXTINCTION"]
+    table["FLUX_ERR"] = table["FLUX_ERR_EXTINCTED"]/table["EXTINCTION"]
 
     # Add equivalent widths if requested
     if opts.add_ew:

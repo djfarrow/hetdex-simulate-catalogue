@@ -60,7 +60,7 @@ def stellar_sed(datadir):
 Test that extinction integrated over
 bandpass and SED predicts the delta_m/E(B-V)
 values given in Schlafly & Finkbeiner (2011)
-to within 5% 
+to within 2% 
 """
 #@pytest.mark.parametrize("EBV", [0.01, 0.05, 0.1]) 
 @pytest.mark.parametrize("EBV", [0.01])
@@ -98,11 +98,8 @@ def test_return_extinction_at_wl(g_filter, r_filter, i_filter, stellar_sed,
     delta_m_o_ebv = delta_m/EBV
 
     print(delta_m_o_ebv)    
-   
-    assert abs(delta_m_o_ebv - expected) < 0.02*expected
-    #assert abs(delta_m_o_ebv - expected) < 1e-3
-
-
+    
+    assert delta_m_o_ebv == pytest.approx(expected, rel=0.02)
 
 @pytest.mark.parametrize("ra", [0.0, 150.0, 350.0])
 @pytest.mark.parametrize("dec", [0.0, 80.0, -80.0])
@@ -111,27 +108,5 @@ def test_extinction_at_position(ra, dec, lambda_):
     """ Just check it runs """  
 
     extinction_at_position(ra, dec, array([lambda_]))
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 

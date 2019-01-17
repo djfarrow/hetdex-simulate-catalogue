@@ -71,26 +71,32 @@ def extinction_at_position(ra, dec, lambda_,  A1micron_o_ebv=0.78*1.32, R=3.1, l
     lambda_ : array
         the wavelength in Angstroms 
     ra, dec : array
-        the RA and Dec in degrees
+        the RA and Dec in degrees.
 
     Returns
     -------
+    E(B-V) : array
+       difference in extinction between B and V bands
     trans : array
        the transparency factor to multiply 
        flux by 
 
     """
+
     sfd = SFDQuery()
-    coords = SkyCoord(ra*u.degree, dec*u.degree)
+
+    # See if arrays or astropy quantities
+    try:
+        ra.unit
+    except AttributeError:
+        # Add units if not there already
+        coords = SkyCoord(ra*u.degree, dec*u.degree)
+    else: 
+        # use existing units if they are
+        coords = SkyCoord(ra, dec)
+
     ebv = sfd(coords)
 
+    #ebv = 0
+
     return ebv, return_extinction_at_wl(lambda_, ebv, A1micron_o_ebv=A1micron_o_ebv, R=R, law=law)
-
-
-
-
-
-
-
-
-
