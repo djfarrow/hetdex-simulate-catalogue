@@ -1,16 +1,23 @@
-2018-01-17 Daniel Farrow
+2019-01-22 Daniel Farrow
+
+ * simcat/extinction_wrapper.py: Better handling of ra, dec units
+ * simcat/prepare_random_cats.py: Modified to use new line_classification 
+                                  module and config files
+ * submit_generate_randoms.sh: Script for generating randoms
+
+2019-01-17 Daniel Farrow
  
   * simcat/prepare_lognormal_cats.py: Don't set EW_ERR = 0.0
   * scripts/submit_lognormal_to_simcat.sh: Script for running code on Euclid
             cluster 
 
-2018-01-17 Daniel Farrow
+2019-01-17 Daniel Farrow
 
   * simcat/extinction_wrapper.py: Test if input ra, dec already has units
   * simcat/prepare_lognormal_cats.py: Add extinction to catalogue
   * tests/test_extinction.py: Use pytest.approx
 
-2018-01-15 Daniel Farrow
+2019-01-15 Daniel Farrow
 
 Switched to doing classification in separate module
 

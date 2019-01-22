@@ -16,12 +16,17 @@ from numpy import sqrt, pi, cbrt, array, histogram
 from numpy.random import uniform
 from astropy.table import Table
 from simcat.prepare_lognormal_cats import produce_r_to_z_spline, add_equivalent_width_and_els
-from simcat.universe import (get_cosmology, get_luminosity_assigner, wavelengths, 
-                             rel_line_strengths, get_ew_assigner, get_luminosity_assigner_oii)
+
+from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
+from line_classifier.misc.tools import generate_cosmology_from_config
+from line_classifier.probs.classification_prob import source_prob
+
+from simcat.luminosity_assigner import LuminosityAssigner
 from simcat.generate_snrs_from_flim_curve import read_flim_file, generate_snr_values
 from simcat.continuum_gen import Filter, ContinuumGenerator, add_noise_to_emission_lines
 from simcat.imaging import ImagingSurvey 
-from simcat.bayesian_classification import source_prob
+from simcat.extinction_wrapper import extinction_at_position
+
 
 # decided against this as might imprint LSS into randoms
 ##def return_set_with_specified_density(z, ndensity_file, norm_dens=False):
@@ -88,9 +93,50 @@ def generate_redshifts(zmin, zmax, cosmo, size):
 
     return rdist, z
 
-def process_catalogue(table, lower, upper, zmin, zmax, cosmo, conf, args, flux_limits, lassigner, ew, c_gen, lambda_, 
-                      im_survey, addl_el_names, h, n, snr_lim=5.0):
-    """ Generate the randoms """
+def process_catalogue(config, table, lower, upper, zmin, zmax, cosmo, args, flux_limits, lassigner, ew, c_gen, lambda_, 
+                      im_survey, addl_el_names, n, snr_lim=5.0):
+    """ 
+    Generate the randoms 
+ 
+    Parameters
+    ----------
+    config : 
+        configuration objecy
+    table : astropy.table:Table
+        table of ransack randoms
+    lower, upper : int
+        range of the table to
+        consider
+    zmin, zmax : float
+        redshift range
+    cosmo : astropy.cosmology
+        cosmology object
+    args : dict
+        dictionary of arguments
+    flux_limits : callable
+        the flux limit function
+    lassigner : LuminosityAssigner
+        object to generate luminosities
+    ew : EquivalentWidth
+       object to assign equivalent wigths
+    c_gen : 
+       continuum generator object
+    lambda_ : float
+       TRUE rest wavelength of the 
+       chosen emission line (different
+       from prepare_lognormal code!)
+    im_survey : ImagingSurvey
+       class to give flux limit of
+       broad-band imaging
+    addl_el_names : list
+       list of names of emission lines
+    n : int
+       number to append to output catalogue
+       filename
+    snr_lim : float (Optional)
+       the SNR limit of the survey
+    
+    """
 
     stable = table[lower:upper]
 
@@ -98,12 +144,14 @@ def process_catalogue(table, lower, upper, zmin, zmax, cosmo, conf, args, flux_l
     stable["rdist"], stable["z_realspace_true"] = generate_redshifts(zmin, zmax, cosmo, len(stable))
 
     # Realspace stuff
-    stable['z_realspace'] = (stable['z_realspace_true'] + 1.0)*(lambda_/wavelengths["LAE"]) - 1.0
+    lambda_lae = config.getfloat("wavelengths", "LAE") 
+    lambda_oii = config.getfloat("wavelengths", "OII")
+    stable['z_realspace'] = (stable['z_realspace_true'] + 1.0)*(lambda_/lambda_lae) - 1.0
 
     # Redshift space stuff
     stable['z_redshift_space_true'] = stable["z_realspace_true"]
-    stable['zoii'] = (stable['z_redshift_space_true'] + 1.0)*(lambda_/wavelengths["OII"]) - 1.0
-    stable['z'] = (stable['z_redshift_space_true'] + 1.0)*(lambda_/wavelengths["LAE"]) - 1.0
+    stable['zoii'] = (stable['z_redshift_space_true'] + 1.0)*(lambda_/lambda_oii) - 1.0
+    stable['z'] = (stable['z_redshift_space_true'] + 1.0)*(lambda_/lambda_lae) - 1.0
 
     # Get number with correct RELATIVE ndensity as function of z
     sel = lassigner.return_set_with_correct_ndensity(array(stable["z_realspace_true"]), 1.0, norm_dens=True, 
@@ -116,22 +164,27 @@ def process_catalogue(table, lower, upper, zmin, zmax, cosmo, conf, args, flux_l
     Ldist = cosmo.luminosity_distance(stable["z_realspace_true"]).to('cm')
     #stable["Ldist"] = Ldist
     stable["flux"] = stable["L"]/(4.0*pi*Ldist*Ldist)
-    #stable["lambda"] = 1215.7 
 
+    # Flux with galactic extinction (need observed wavelength)
+    stable["E(B-V)"], stable["EXTINCTION"] = extinction_at_position(stable["ra"], stable["dec"], lambda_*(1.0 + stable['z_redshift_space_true']))
+    stable["flux_extincted"] = stable["flux"]*stable["EXTINCTION"]
    
     if not args.det_frac_z:
         # Add SNR
         print("Generating SNR values")
-        stable["SNR"], stable["SNR_OBS"], stable["FLUX_OBS"], stable["FLUX_ERR"] = generate_snr_values(flux_limits, stable["z"], stable["flux"])
+        stable["SNR"], stable["SNR_OBS"], stable["FLUX_OBS_EXTINCTED"], stable["FLUX_ERR_EXTINCTED"] = generate_snr_values(flux_limits, stable["z"], stable["flux_extincted"])
         detected = stable["SNR_OBS"] > snr_lim
         stable = stable[detected]
+
+        stable["FLUX_OBS"] = stable["FLUX_OBS_EXTINCTED"]/stable["EXTINCTION"]
+        stable["FLUX_ERR"] = stable["FLUX_ERR_EXTINCTED"]/stable["EXTINCTION"]
 
     print("Detected sources ", len(stable))
 
     # Add equivalent widths if requested
     if args.add_ew:
         print("Adding the following additional emission lines: ", addl_el_names)
-        add_equivalent_width_and_els(stable, ew, c_gen, im_survey, flux_limits, addl_el_names)
+        add_equivalent_width_and_els(config, stable, ew, c_gen, im_survey, flux_limits, addl_el_names)
 
         # Add P_LAE to catalogue 
         print("Carrying out Bayesian classification")
@@ -143,19 +196,16 @@ def process_catalogue(table, lower, upper, zmin, zmax, cosmo, conf, args, flux_l
             addl_fluxes = None
             addl_fluxes_error = None
      
-        if not args.extended_output:
-            stable["lae_OII_odds_ratio"], stable["PLAE"],   = source_prob(stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], stable["flux"], 
-                                                                        stable["FLUX_ERR"], stable["EW_OBS"], [None]*len(stable), None, addl_fluxes,
-                                                                        addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
-                                                                        malmquist_file = conf.get("Classification", "malmquist_file")) 
+        # Add LAE prob
+        if args.extended_output:
+            stable["PLAE"], stable["PLAE_lum"], stable["PLAE_ew"], stable["PLAE_lines"]  = source_prob(config, stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], stable["FLUX_ERR"], 
+                                                                                                       stable["EW_OBS"], stable["EW_ERR"], [None]*len(table), None, addl_fluxes,
+                                                                                                       addl_fluxes_error, addl_el_names, "", extended_output=True)
         else:
-            stable["lae_OII_odds_ratio"], stable["PLAE"], stable["pdata_lae"], stable["pdata_oii"], stable["prior_lae"], stable["prior_oii"]  = \
-                                                              source_prob(stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], stable["flux"],
-                                                                          stable["FLUX_ERR"], stable["EW_OBS"], [None]*len(stable), None, addl_fluxes,
-                                                                          addl_fluxes_error, addl_el_names, conf.get('Simulation', 'flux_limits'), h=h, 
-                                                                          extended_output=True,
-                                                                          malmquist_file = conf.get("Classification", "malmquist_file")) 
-   
+            stable["PLAE"] = source_prob(config, stable["ra"], stable["dec"], stable["z"], stable["FLUX_OBS"], stable["FLUX_ERR"],
+                                         stable["EW_OBS"], stable["EW_ERR"], [None]*len(table), None, addl_fluxes,
+                                         addl_fluxes_error, addl_el_names, "", extended_output=False)
+  
     if args.nsplit > 1:
         stable.write(args.out + '{:f}_{:d}.fits'.format(snr_lim, n))
     else:
@@ -181,37 +231,35 @@ def main(args=None):
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
     args = parser.parse_args(args=args)
     
+    # read config file 
+    config= ConfigParser.ConfigParser()
+    config.read(args.config_file)
+
     # get the cosmology of the simulation
-    h = 0.7
-    cosmo = get_cosmology(h=h)
-  
+    cosmo = generate_cosmology_from_config(config)
     im_survey = ImagingSurvey()
 
-    # read config file 
-    conf = ConfigParser.ConfigParser()
-    conf.read(args.config_file)
-
     # redshift range
-    zmin = conf.getfloat("Simulation", "zlow") 
-    zmax = conf.getfloat("Simulation", "zhigh")
+    zmin = config.getfloat("Simulation", "zlow") 
+    zmax = config.getfloat("Simulation", "zhigh")
  
     # set up code to generate continuum values
     if args.add_ew: 
-        filter_g = Filter(conf.get("Filters", "g"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "g_lambda_eff"))   
-        filter_r = Filter(conf.get("Filters", "r"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "r_lambda_eff"))  
-        filter_z = Filter(conf.get("Filters", "z"), conf.get("Filters", "qe_eff"), conf.getfloat("Filters", "z_lambda_eff"))  
+        filter_g = Filter(config.get("Filters", "g"), config.get("Filters", "qe_eff"), config.getfloat("Filters", "g_lambda_eff"))   
+        filter_r = Filter(config.get("Filters", "r"), config.get("Filters", "qe_eff"), config.getfloat("Filters", "r_lambda_eff"))  
+        filter_z = Filter(config.get("Filters", "z"), config.get("Filters", "qe_eff"), config.getfloat("Filters", "z_lambda_eff"))  
 
     # Other emission lines to include
-    # addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"]
-    addl_el_names = ["NeIII"] #, "H_beta", "OIII4959", "OIII5007"]
+    addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"]
 
-    other_els = array([wavelengths[x] for x in addl_el_names])
-    rel_strengths = array([rel_line_strengths[x] for x in addl_el_names])
- 
-    line = conf.get('Simulation', 'line')
+    other_els = array([config.getfloat("wavelengths", x) for x in addl_el_names])
+    rel_strengths = array([config.getfloat("RelativeLineStrengths", x) for x in addl_el_names])
+
+    line = config.get('Simulation', 'line')
     if line == "LAE":
-        lambda_ = wavelengths["LAE"]
-        ew = get_ew_assigner("lae_gr17")
+
+        lambda_ = config.getfloat("wavelengths", "LAE")
+        ew = EquivalentWidthAssigner.from_config(config, 'LAE_EW')  
 
         # The other emission lines should all have zero flux relative to 
         # the LyA
@@ -223,18 +271,19 @@ def main(args=None):
 
             # Add g-filter
             c_gen.filter_dict["g"] = filter_g
- 
-            lassigner = get_luminosity_assigner(h=h, rseed=args.seed, ew_assigner=ew)
+
+            lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=ew)
         else:
-            lassigner = get_luminosity_assigner(h=h, rseed=args.seed)
+            lassigner = LuminosityAssigner.from_config(config, "LAE_LF") 
             c_gen = None
 
     elif line == "OII":
-        lambda_ = wavelengths["OII"]
-        ew = get_ew_assigner("oii_ci13")
+
+        lambda_ = config.getfloat("wavelengths", "OII")
+        ew = EquivalentWidthAssigner.from_config(config, 'OII_EW')
 
         # Don't pass EW assigner to OII code, so we don't correct for ew<20A
-        lassigner = get_luminosity_assigner_oii(h=h, rseed=args.seed)
+        lassigner = LuminosityAssigner.from_config(config, "OII_LF")
 
         if args.add_ew:
              # Leung 2016 HPS numbers
@@ -251,8 +300,9 @@ def main(args=None):
 
     # Redshift range to generate sources over
     # convert to  (input assuming LAE)
-    zmin = (1.0 + zmin)*wavelengths["LAE"]/lambda_ - 1.0
-    zmax = (1.0 + zmax)*wavelengths["LAE"]/lambda_ - 1.0
+    lae_lambda = config.getfloat("wavelengths", "LAE")
+    zmin = (1.0 + zmin)*lae_lambda/lambda_ - 1.0
+    zmax = (1.0 + zmax)*lae_lambda/lambda_ - 1.0
 
     # open the randoms file from ransack
     if not args.fits:
@@ -269,14 +319,14 @@ def main(args=None):
             table.rename_column('el(d)', 'dec')
             table.rename_column('id', 'ID')
 
-
     ntot = len(table)
     ssize = int(ntot/args.nsplit) + 1 # Make bigger and compensate by smaller last sample
+
     # Always has to be LAE wavelength because stupid
-    table["lambda"] = wavelengths["LAE"]
+    table["lambda"] = config.getfloat("wavelengths", "LAE")
 
     # Load flux limit file 
-    flux_limits = read_flim_file(conf.get('Simulation', 'flux_limits'))
+    flux_limits = read_flim_file(config.get('Simulation', 'flux_limits'))
 
     # Assigner for equivalent widths
 
@@ -284,8 +334,8 @@ def main(args=None):
     for n in range(args.nsplit):
         lower = ssize*n
         upper = min(ssize*(n + 1), ntot)
-        process_catalogue(table, lower, upper, zmin, zmax, cosmo, conf, args, flux_limits, lassigner, 
-                          ew, c_gen, lambda_, im_survey, addl_el_names, h, n)
+        process_catalogue(config, table, lower, upper, zmin, zmax, cosmo, args, flux_limits, lassigner, 
+                          ew, c_gen, lambda_, im_survey, addl_el_names, n)
 
 if __name__ == "__main__":
     main()

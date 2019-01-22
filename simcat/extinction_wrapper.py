@@ -85,15 +85,20 @@ def extinction_at_position(ra, dec, lambda_,  A1micron_o_ebv=0.78*1.32, R=3.1, l
 
     sfd = SFDQuery()
 
+    print(ra.unit)
+
     # See if arrays or astropy quantities
     try:
         ra.unit
     except AttributeError:
         # Add units if not there already
         coords = SkyCoord(ra*u.degree, dec*u.degree)
-    else: 
-        # use existing units if they are
-        coords = SkyCoord(ra, dec)
+    else:
+        if ra.unit: 
+            # use existing units if they are
+            coords = SkyCoord(ra, dec)
+        else:
+            coords = SkyCoord(ra*u.degree, dec*u.degree)
 
     ebv = sfd(coords)
 
