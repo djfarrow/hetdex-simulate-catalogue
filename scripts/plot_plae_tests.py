@@ -43,7 +43,7 @@ def read_danny_catalogue(fname):
         prior = table["z"]
 
     try:
-        plae_leung = table["PLAE_leung"]
+        plae_leung = table["PLAE_new"]
     except KeyError as e:
         plae_leung = None
 
@@ -124,7 +124,7 @@ if opts.leung_cat:
 #
 if type(plae_danny_leung_lae) != type(None) :
     ratio_danny_leung, phist_lae_leung, phist_oii_leung = compute_prob_ratios(plae_danny_leung_lae, plae_danny_leung_oii, bins)
-    plt.plot(bcens, ratio_danny_leung - bcens, 'k^', linestyle="-.", label="Danny cat, Leung Prob")
+    plt.plot(bcens, ratio_danny_leung - bcens, 'k^', linestyle="-.", label="New P(LAE) cubes") #"Danny cat, Leung Prob")
 
 #
 # Test of individual combinations of information for P(LAE) plot
@@ -142,6 +142,9 @@ if type(plae_ew_lae) != type(None):
 
 
 plt.plot(bcens, ratio - bcens, "r*", linestyle="--", label="P(LAE|DATA) full")
+
+table_shifts = Table([bcens, bcens - ratio], names=["PLAE", "PLAE_DEFICIT"])
+table_shifts.pprint()
 
 if opts.malmcorr:
    zlae_lae_malm, plae_lae_malm, priorlae_lae_malm, plae_danny_leung_lae_malm = read_danny_catalogue(opts.malmcorr[0])
