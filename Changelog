@@ -1,3 +1,10 @@
+2019-02-19 Daniel Farrow
+
+   * scripts/fudge_probabilities.py: Modify P(LAE) to force them
+         to be correct for testing purposes
+   * scripts/plot_plae_tests.py: Output required corrections to
+         force P(LAE) to be correct
+
 2019-01-22 Daniel Farrow
 
  * simcat/extinction_wrapper.py: Better handling of ra, dec units
