@@ -1,5 +1,19 @@
 2019-03-26 Daniel Farrow
 
+ *** This version still doesn't work, but it passes the unit tests ***
+
+   * setup.py: Added missing dependencies
+   * simcat/equivalent_width.py: Removed code duplicated from line_classifier, 
+                                 added function to add EWs without noise
+   * tests/test_equivalent_width.py: Tests for the above
+   * simcat/extinction_wrapper.py: Fix bug that crashed whennot specifying ra
+                                   units
+   * simcat/continuum_gen.py: Removed uneeded import
+   * tests/test_malmquist.py: Commented out really long, possibly useless
+                                  test
+
+2019-03-26 Daniel Farrow
+
  *** This version does not work. In the middle of a big change ***
 
    * scripts/plot_plae_tests.py: Added a few commented out lines

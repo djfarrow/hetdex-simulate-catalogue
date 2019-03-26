@@ -85,8 +85,6 @@ def extinction_at_position(ra, dec, lambda_,  A1micron_o_ebv=0.78*1.32, R=3.1, l
 
     sfd = SFDQuery()
 
-    print(ra.unit)
-
     # See if arrays or astropy quantities
     try:
         ra.unit

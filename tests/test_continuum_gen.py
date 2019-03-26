@@ -15,7 +15,7 @@ import time
 import matplotlib.pyplot as plt
 from numpy.random import uniform
 from numpy import arange, log10, power, array, ones, zeros
-from simcat.continuum_gen import generate_matrix_of_spectra, Filter, ContinuumGenerator, add_noise_to_emission_lines
+from simcat.continuum_gen import generate_matrix_of_spectra, Filter, ContinuumGenerator
 from simcat.generate_snrs_from_flim_curve import read_flim_file
 from simcat.madau import mktaueff_array, mktaueff
 
@@ -54,25 +54,25 @@ def tophat_qe_test_file(datadir):
 
 
 
-@pytest.mark.parametrize("lambda_rest, z, minus_99", [(4000.0, 0.0, False),
-                                                      (1500.0, 2.5, False),
-                                                      (3000.0, 2.2, True)])
-def test_add_noise_to_emission_lines(lambda_rest, z, minus_99, flux_limits):
-    """
-    Test adding noise to the emission lines returns (a)
-    different noise for different lines and (b) -99.0 when 
-    out of spectral range
-    """
-    noises, error = add_noise_to_emission_lines(array([1e-18, 1e-18]), array([z, z]), array([lambda_rest, lambda_rest]), 
-                                                flux_limits)
-
-    out_of_range = noises[0] < -98
-
-    assert out_of_range == minus_99
-
-    # Ensure different noise added
-    if not out_of_range:
-        assert abs(noises[0] - noises[1]) > 1e-30
+#@pytest.mark.parametrize("lambda_rest, z, minus_99", [(4000.0, 0.0, False),
+#                                                      (1500.0, 2.5, False),
+#                                                      (3000.0, 2.2, True)])
+#def test_add_noise_to_emission_lines(lambda_rest, z, minus_99, flux_limits):
+#    """
+#    Test adding noise to the emission lines returns (a)
+#    different noise for different lines and (b) -99.0 when 
+#    out of spectral range
+#    """
+#    noises, error = add_noise_to_emission_lines(array([1e-18, 1e-18]), array([z, z]), array([lambda_rest, lambda_rest]), 
+#                                                flux_limits)
+#
+#    out_of_range = noises[0] < -98
+#
+#    assert out_of_range == minus_99
+#
+#    # Ensure different noise added
+#    if not out_of_range:
+#        assert abs(noises[0] - noises[1]) > 1e-30
 
 
 

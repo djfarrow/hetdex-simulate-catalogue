@@ -8,7 +8,7 @@ except ImportError:
 from setuptools import setup, find_packages
 
 
-install_requires = ['numpy', 'astropy>=1.2, !=1.3.3' ]
+install_requires = ['numpy', 'astropy>=1.2, !=1.3.3', 'dustmaps', 'extinction' ]
 if sys.version_info < (3, 2):  # add backported configparser module if py < 3.2
     install_requires.append('configparser')
 

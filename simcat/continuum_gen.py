@@ -15,7 +15,6 @@ from numpy import (loadtxt, log10, arange, tile, multiply, divide, ones,
 from astropy import constants as const
 from astropy.table import Table
 from simcat.madau import mktaueff_array
-from simcat.universe import wavelengths
 
 class Filter(object):
     """
