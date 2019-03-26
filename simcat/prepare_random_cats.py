@@ -101,7 +101,7 @@ def process_catalogue(config, table, lower, upper, zmin, zmax, cosmo, args, flux
     Parameters
     ----------
     config : 
-        configuration objecy
+        configuration object
     table : astropy.table:Table
         table of ransack randoms
     lower, upper : int
@@ -168,7 +168,10 @@ def process_catalogue(config, table, lower, upper, zmin, zmax, cosmo, args, flux
     # Flux with galactic extinction (need observed wavelength)
     stable["E(B-V)"], stable["EXTINCTION"] = extinction_at_position(stable["ra"], stable["dec"], lambda_*(1.0 + stable['z_redshift_space_true']))
     stable["flux_extincted"] = stable["flux"]*stable["EXTINCTION"]
-   
+  
+
+
+ 
     if not args.det_frac_z:
         # Add SNR
         print("Generating SNR values")

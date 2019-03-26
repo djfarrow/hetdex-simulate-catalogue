@@ -1,3 +1,22 @@
+2019-03-26 Daniel Farrow
+
+ *** This version does not work. In the middle of a big change ***
+
+   * scripts/plot_plae_tests.py: Added a few commented out lines
+                                 that can be used for a test
+   * tests/test_redshift_space.py: Add tests for the RSD stuff
+   * simcat/redshift_space.py: Moved some of the simulation functions
+                               here. Use config file rather than universe
+			       module
+   * simcat/luminosity_assigner.py: Added new function to generate
+                                    fluxes and luminosities
+   * tests/test_luminosity_assigner.py: Tests for above
+   * tests/conftest.py: Added cosmology fixture
+   * simcat/continuum_gen.py: Removed code to add noise to emission lines
+   * simcat/observational_effects.py: Added code to add noise to emission
+                                      lines, and to produce noisy EW estimates
+   * simcat/prepare_random_cats.py: Fixed comment typo
+
 2019-02-19 Daniel Farrow
 
    * scripts/fudge_probabilities.py: Modify P(LAE) to force them

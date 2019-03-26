@@ -20,6 +20,14 @@ def read_danny_catalogue(fname):
     """
     table = Table.read(fname)
 
+    # XXX Cut down to the expected number of sources
+    # in each catalogue
+    # if "lae" in fname:
+    #    table = table[:670206]
+    # else:
+    #    table = table[:424560]
+
+
     #ztrue = table["z_redshift_space_true"]
     #if ztrue[1] < 1.0:
     #    ztest = (ztest + 1.0)*wavelengths["LAE"]/wavelengths["OII"] - 1.0

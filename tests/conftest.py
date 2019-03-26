@@ -2,10 +2,16 @@
 
 from __future__ import (print_function, absolute_import)
 
+import sys
 import py
 import os
-from ConfigParser import RawConfigParser
+if sys.version_info<(3,0,0):
+    from ConfigParser import RawConfigParser
+else:
+    from configparser import RawConfigParser
 import pytest
+
+from line_classifier.misc.tools import generate_cosmology_from_config
 
 @pytest.fixture(scope='session')
 def datadir():
@@ -19,5 +25,9 @@ def config(datadir):
     config.read(config_fn)
 
     return config
+
+@pytest.fixture(scope='session')
+def cosmo(config):
+    return generate_cosmology_from_config(config)
 
 

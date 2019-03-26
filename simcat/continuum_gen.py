@@ -118,47 +118,6 @@ class Filter(object):
 
         return self.filter_trans(wl)*self.efficiency(wl)
 
-def add_noise_to_emission_lines(fluxes, z, lambda_rest, flux_limits, snr_cut=5.0):
-    """
-    Add noise to an emission line. If outside
-    of spectrograph range return -99.0.
-
-    Parameters
-    ----------
-    fluxes : array
-        the fluxes of the emission lines
-    z : array
-        redshifts of emission lines
-    lambda_rest : float
-        rest wavelength of EL
-    flux_limit : callable
-        when called with redshift returns
-        N-sigma flux limit
-    snr_cut : float
-        the SNR cut corresponding to the
-        flux limit
-
-    Returns
-    -------
-    fluxes_true: array
-        true emission lines fluxes
-    fluxes : array
-        noisy fluxes for the emission line
-    noise_levels: array
-        the standard deviation of the added noise
-
-    """
-    lambda_el_obs = lambda_rest*(1.0 + z) 
-    noise_levels = (1.0/snr_cut)*flux_limits(lambda_el_obs/wavelengths["LAE"] - 1.0)
-    noises = noise_levels*normal(size=len(z))
-
-    fluxes += noises
-    
-    # Out of spectrograph range
-    fluxes[noise_levels < 1e-30] = -99.0   
-
-    return fluxes, noise_levels
-
 
 class ContinuumGenerator(object):
     """

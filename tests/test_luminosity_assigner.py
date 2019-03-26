@@ -14,7 +14,7 @@ import pytest
 import matplotlib.pyplot as plt
 from numpy import histogram, log10, linspace, ones, array, power, trapz, sqrt, sum
 import numpy.random as rand
-from simcat.luminosity_assigner import LuminosityAssigner
+from simcat.luminosity_assigner import LuminosityAssigner, generate_luminosities_and_fluxes
 from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
 
 def return_lassigner(config, request):
@@ -131,6 +131,18 @@ def test_lf_ew_interface(config, z, ans):
     n_plus_ew_corr = la_plus_ew.n_with_completeness(z)
   
     assert abs(n_plus_ew_corr/n - ans) < 0.02
+
+@pytest.mark.parametrize("lfname, zlims", [("lae", [1.9, 3.5]), ("oii", [0.05, 0.5])])
+def test_generate_luminosities_and_fluxes(config, cosmo, lfname, zlims):
+    """
+    Just test this runs and produces output. Hopefully the
+    other codes cover other possible issues
+
+    """
+    ntest = 10000
+    zs = rand.uniform(zlims[0], zlims[1], size=ntest)
+    lassigner = return_lassigner(config, lfname)
+    z, flux, L = generate_luminosities_and_fluxes(cosmo, lassigner, zs, norm_dens=True)
 
 
 #test_luminosities(2.5, "lae", plot=True)

@@ -1,10 +1,55 @@
 """
 Module to deal with adding redshifts
 
+AUTHOR: Daniel Farrow (MPE)
+
 """
-from numpy import sqrt, einsum
-from universe import wavelengths
+from numpy import sqrt, einsum, linspace, cbrt
+from numpy.random import uniform
+from scipy.interpolate import interp1d
 import astropy.constants as const
+
+def produce_r_to_z_spline(cosmo, nbins=400, zmin=0.0, zmax=6.0):
+    """
+    Produce a spline to go from comoving distance
+    to redshift
+
+    """
+    zs = linspace(zmin, zmax, nbins)
+    rs = cosmo.comoving_distance(zs)
+
+    return interp1d(rs, zs, fill_value="extrapolate")
+
+
+def generate_redshifts(zmin, zmax, cosmo, size):
+    """ 
+    Generate redshifts uniform in the cube root of comoving distance 
+
+    Parameters
+    ----------
+    zmin, zmax : float
+        minimum and maximum 
+        redshifts
+    cosmo: astropy.cosmology
+        a cosmology to use
+    size : long
+        the desired number of redshifts
+
+    """
+
+    zfunc = produce_r_to_z_spline(cosmo)
+
+    # compute random distances and redshifts
+    r3min = cosmo.comoving_distance(zmin)*cosmo.comoving_distance(zmin)*cosmo.comoving_distance(zmin)
+    r3max = cosmo.comoving_distance(zmax)*cosmo.comoving_distance(zmax)*cosmo.comoving_distance(zmax)
+
+    r3 = uniform(r3min.value, r3max.value, size=size)
+  
+    rdist = cbrt(r3)
+    z = zfunc(rdist)
+
+    return rdist, z
+
 
 def return_rsd_z(x, y, z, vx, vy, vz, zz):
     """
@@ -28,7 +73,8 @@ def return_rsd_z(x, y, z, vx, vy, vz, zz):
 
     return zz_rs
 
-def add_observed_redshift(table, lambda_=1215.67):
+def add_observed_redshift(table, config, lambda_=1215.67):
+
     """
     Add observed redshifts to a catalogue, for 
     line assumed to be an LAE with a true lambda
@@ -38,6 +84,8 @@ def add_observed_redshift(table, lambda_=1215.67):
     ----------
     table : astropy.table:Table 
         data table
+    config : ConfigParser
+        configuration containing the wavelengths
     lambda_ : float 
         the true wavelength of the line
 
@@ -52,17 +100,17 @@ def add_observed_redshift(table, lambda_=1215.67):
 
     """
  
-    # must be unrotated coords (or v and x, y z all rotaed same way)
+    # must be unrotated coords (or v and x, y z all rotated same way)
     zz_rs = return_rsd_z(table['xcart'], table['ycart'], table['zcart'],
                          table['vx'], table['vy'], table['vz'], table['z'])
 
     # Realspace stuff
     table['z_realspace_true'] = table['z']
-    table['z_realspace'] = (table['z'] + 1.0)*(lambda_/wavelengths["LAE"]) - 1.0
+    table['z_realspace'] = (table['z'] + 1.0)*(lambda_/config.getfloat("wavelengths", "LAE")) - 1.0
 
     # Redshift space stuff
     table['z_redshift_space_true'] = zz_rs
-    table['zoii'] = (zz_rs + 1.0)*(lambda_/wavelengths["OII"]) - 1.0
-    table['z'] = (zz_rs + 1.0)*(lambda_/wavelengths["LAE"]) - 1.0
+    table['zoii'] = (zz_rs + 1.0)*(lambda_/config.getfloat("wavelengths", "OII")) - 1.0
+    table['z'] = (zz_rs + 1.0)*(lambda_/config.getfloat("wavelengths", "LAE")) - 1.0
 
 

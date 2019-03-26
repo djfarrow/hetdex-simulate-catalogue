@@ -383,4 +383,65 @@ class LuminosityAssigner(LuminosityFunction):
         # randomly remove objects to hit target density
         return rand.uniform(low=0.0, high=1.0, size=len(zs)) < ratios
 
+def generate_luminosities_and_fluxes(cosmo, lassigner, z, det_frac_z=None, norm_dens=False):
+    """
+    Down sample the redshifts to give the correct number
+    density versus z. Assign luminosities and fluxes from 
+    a luminosity function
+
+    Parameters
+    ----------
+    cosmo: astropy.cosmology
+        a cosmology to use
+    lassigner : LuminosityAssigner
+        properly initialised object to 
+        generate luminosities
+    z : array 
+        input redshifts (no luminosity
+        function effects needed)    
+    det_frac_z :
+        if passed apply a curve of detected
+        fraction versus redshift
+    norm_dens : bool
+        if True return a set of objects
+        with correct relative but not absolute
+        number density (i.e. for randoms)
+
+    Returns
+    -------
+    z, flux, L : array
+        The redshift, flux and luminosities,
+        all appropriately downsampled to
+        give the desired number density
+    """
+
+    # Get number with correct RELATIVE ndensity as function of z
+    sel = lassigner.return_set_with_correct_ndensity(z, 1.0, norm_dens=False, 
+                                                     det_frac_v_z=det_frac_z)
+
+    z = z[sel] 
+
+    # now compute luminosities and fluxes
+    L = lassigner.random_ls(z)
+    Ldist = cosmo.luminosity_distance(z).to('cm')
+    flux = L/(4.0*pi*Ldist*Ldist)
+
+    return z, flux, L
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
