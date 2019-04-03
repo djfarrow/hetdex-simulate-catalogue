@@ -1,5 +1,10 @@
 2019-04-03 Daniel Farrow
 
+  * simcat/generate_catalogues.py: Added support for ransack catalogues 
+  * tests/test_generate_catalogues.py: Tests for the above
+
+2019-04-03 Daniel Farrow
+
   * setup.py: Added entry point for new mock tool
   Return the modified table:
   * simcat/equivalent_width.py

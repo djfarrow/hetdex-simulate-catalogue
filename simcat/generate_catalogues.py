@@ -11,6 +11,7 @@ AUTHOR: Daniel Farrow
 """
 
 from numpy import multiply, array, arange
+from numpy.ma import asarray
 import numpy.random as nr
 import argparse
 from configparser import ConfigParser
@@ -23,12 +24,56 @@ from line_classifier.misc.tools import generate_cosmology_from_config
 from line_classifier.probs.classification_prob import source_prob
 
 from simcat.mangle import apply_mangle_mask 
-from simcat.redshift_space import add_observed_redshift
+from simcat.redshift_space import add_observed_redshift, generate_redshifts
 from simcat.luminosity_assigner import LuminosityAssigner, generate_luminosities_and_fluxes 
 from simcat.continuum_gen import Filter, ContinuumGenerator
 from simcat.imaging import ImagingSurvey 
 from simcat.equivalent_width import add_continuum_ew_and_els
 from simcat.observational_effects import SNRCUTCompleteness, add_noisy_ew_and_el_estimate
+
+def read_ransack_file(filename, config, cosmo, fits=True):
+    """
+    Open the randoms file from ransack
+    and add redshifts, to return a table
+    or ra, dec and redshift
+ 
+    Parameters
+    ----------
+    filename : str
+        the filename of the ransack file
+    fits : bool (Optional)
+        is input in fits file format
+        (default: True)
+ 
+    """
+ 
+    # Read in the catalogue
+    if not fits:
+        table = Table.read(filename, format='ascii', names=['ra', 'dec', 'ID', 'polyid'], data_start=2)
+    else:
+        table = Table.read(filename)
+        table = table[1:]
+        try:
+            table.rename_column('col1', 'ra')    
+            table.rename_column('col2', 'dec')    
+            table.rename_column('col3', 'ID')    
+        except KeyError as e:
+            table.rename_column('az(d)', 'ra')
+            table.rename_column('el(d)', 'dec')
+            table.rename_column('id', 'ID')
+ 
+ 
+    # Generate redshifts
+    zlow = config.getfloat('Simulation', 'zlow') 
+    zhigh = config.getfloat('Simulation', 'zhigh')
+    rdist, z = generate_redshifts(zlow, zhigh, cosmo, len(table))
+
+    table["z"] = z
+ 
+    # The same here as no RSD in randoms
+    table["z_realspace_true"] = z
+ 
+    return table
 
 def read_lognormal_sim(filename, config, h=1.0, old_input=False, fracgals=1.0):
     """
@@ -178,6 +223,7 @@ def generate_catalogue(args = None):
     parser.add_argument("fname", type=str, help="Input file name")
     parser.add_argument("outname", type=str, help="Output file name")
     parser.add_argument('--seed', default=None, help="Seed for RNG", type=int) #XXX doesn't seem to work properly?
+    parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", "ransack"], help="The type of input file")
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
     parser.add_argument('--fracgals', type=float, help="Fraction of galaxies to use (i.e. randomly downsample) default=1.0 (i.e. all)", default=1.0)
@@ -205,7 +251,10 @@ def generate_catalogue(args = None):
 
     # Read in the catalogue
     print("Reading from file")
-    table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, fracgals=opts.fracgals)
+    if opts.mode == "lognorm":
+        table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, fracgals=opts.fracgals)
+    elif opts.mode == "ransack":
+        table = read_ransack_file(opts.fname, config, cosmo)
 
     print("Cutting redshift range")
     zlow = config.getfloat('Simulation', 'zlow') 
@@ -225,10 +274,15 @@ def generate_catalogue(args = None):
 
     print("Generating luminosities and fluxes")
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line"))
-    table =generate_luminosities_and_fluxes(table, table["ra"], table["dec"], table["z_realspace_true"], 
-                                            table["ndens"], cosmo, lassigner,
-                                            lambda_ = lambda_) 
-
+ 
+    if opts.mode == "lognorm":
+        table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], table["z_realspace_true"], 
+                                                 table["ndens"], cosmo, lassigner,
+                                                 lambda_ = lambda_) 
+    else:
+        table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], array(table["z_realspace_true"]), 
+                                                 1.0, cosmo, lassigner,
+                                                 lambda_ = lambda_, norm_dens = True) 
 
     print("Adding noise to the main emission line!")
 
@@ -249,7 +303,7 @@ def generate_catalogue(args = None):
 
 
     print("Adding EW and other emission lines!")
-    table, addl_emission_lines = add_continuum_ew_and_els(config, table, table["flux"], table["z_realspace_true"], 
+    table, addl_emission_lines = add_continuum_ew_and_els(config, table, table["flux"], array(table["z_realspace_true"]), 
                                                           ew, c_gen, nsubs=60)
 
     print("Adding noise to EW and other emission lines!")
