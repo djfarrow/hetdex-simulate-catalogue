@@ -7,9 +7,11 @@ AUTHOR: Daniel Farrow
 
 """
 
-from abc import ABC
-from numpy import multiply
+from abc import ABC, abstractmethod
+from numpy import multiply, array
+from scipy.interpolate import interp1d
 import numpy.random as nr
+from astropy.table import Table
 
 class Completeness(ABC):
     """
@@ -20,7 +22,7 @@ class Completeness(ABC):
 
     """
     @abstractmethod
-    def return_noise(ra, dec, wavelength):
+    def return_noise(self, ra, dec, wavelength):
         """
         Returns
         -------
@@ -32,10 +34,16 @@ class Completeness(ABC):
         pass
 
     @abstractmethod
-    def add_noise_to_emission_lines(ra, dec, wavelength, fluxes):
+    def add_noise_to_emission_lines(self, ra, dec, wavelength, fluxes):
         """
         Return
         ------
+
+        std : array
+            An array of the
+            standard deviations at the input
+            coordinates
+ 
         line : array
             the input fluxes
             with noise added
@@ -43,17 +51,123 @@ class Completeness(ABC):
         pass
  
     @abstractmethod
-    def mock_detection_run(ra, dec, wavelength, flux):
+    def mock_detection_run(self, ra, dec, wavelength, flux):
         """
         Returns
         ------
         line : array
             the input fluxes
             with noise added
-        
+        det : array
+            array of booleans
+            indicating detected : True/False        
  
         """
-        pass
+        pass 
+
+class SNRCUTCompleteness(Completeness):
+    """
+    Implements the Completeness class
+    for the case of having a curve of
+    the n-sigma limiting magnitude that
+    is uniform across the whole field 
+    and a simple 5-sigma cut
+
+    Parameters
+    ----------
+    nsigma_curve_file : str
+       the filepath to an ascii
+       file containing the wave
+
+    nsigma : float 
+       the number of Nsigmas used
+       for the nsigma_curve_file
+ 
+    lambda_lae : float
+        the wavelength of LyA
+        to do z-> LAE conversion
+    """
+    def __init__(self, nsigma_curve_file, nsigma, lambda_lae):
+
+        # Read the sensitivity estimates
+        table_limit = Table.read(nsigma_curve_file, 
+                           names=['redshift',  'vertex', 'centered1', 'centered7'],
+                           format='ascii') 
+  
+        self.flux_limits = interp1d(table_limit["redshift"], table_limit["centered1"], 
+                                    bounds_error=False, fill_value=-99.0)
+ 
+        self.lambda_lae = lambda_lae
+        self.nsigma = nsigma
+
+
+    def return_noise(self, ra, dec, wavelengths):
+        """
+        Return noise based off of the N-sigma curve. Ignores
+        ra and dec
+ 
+        Returns
+        -------
+        std : array
+            An array of the
+            standard deviations at the input
+            coordinates
+        """
+ 
+        zs = array(wavelengths)/self.lambda_lae - 1.0
+        limits = self.flux_limits(zs)
+        std = limits/self.nsigma
+        std[limits < 0.] = -99
+
+        return std
+
+    def add_noise_to_emission_lines(self, ra, dec, wavelength, fluxes):
+        """
+
+        Ignore ra/dec. Add Gaussian noise to
+        emission lines based off of flux limit curve
+
+        Return
+        ------
+
+        fluxes_out : array
+            the input fluxes
+            with noise added
+
+        std : array
+            An array of the
+            standard deviations at the input
+            coordinates
+ 
+        """
+        std = self.return_noise(ra, dec, wavelength)
+        fluxes_out = fluxes + std*nr.normal(size=len(fluxes))
+        fluxes_out[std < 0] = -99.0       
+ 
+        return fluxes_out, std 
+
+
+    def mock_detection_run(self, ra, dec, wavelength, fluxes):
+        """
+        Ignores ra, dec. Return detected sources and
+        fluxes in a self-consistent way (i.e. with Malmquist
+        bias and everything)
+
+        Returns
+        ------
+        flux_noisey : array
+            the input fluxes
+            with noise added
+        det : array
+            array of booleans
+            indicating detected : True/False        
+ 
+        """
+        flux_noisey, std = self.add_noise_to_emission_lines(ra, dec, wavelength, fluxes) 
+        snr = flux_noisey/std
+        det = (snr >= self.nsigma)
+
+        return flux_noisey, std, det
 
 
 def add_noise_to_emission_lines(ra, dec, fluxes, z, lambda_rest, flux_limits, snr_cut=5.0):
@@ -102,7 +216,7 @@ def add_noise_to_emission_lines(ra, dec, fluxes, z, lambda_rest, flux_limits, sn
 
 
 def add_noisy_ew_and_el_estimate(ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu, r_fnu, z_fnu, im_survey, 
-                                 addl_el_names, addl_emission_lines):
+                                 completeness, addl_el_names, addl_emission_lines):
     """
     Add noise to the EW, continuum measurements and other
     emission line detections to mimic a real observation. 
@@ -121,6 +235,9 @@ def add_noisy_ew_and_el_estimate(ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu
     im_survey : 
         a class that returns the
         noise in the imaging survey
+    completeness : Completeness
+        a completeness class object to
+        assign noise to the emission lines
     addl_el_names : list
         a list of the other   
         emission lines
@@ -133,7 +250,7 @@ def add_noisy_ew_and_el_estimate(ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu
     """
 
     # Add realistic noise to the continuum
-    table["g_fnu_err"] = im_survey.return_flux_error("g", ra, dec])
+    table["g_fnu_err"] = im_survey.return_flux_error("g", ra, dec)
     table["g_fnu_obs"] = g_fnu + multiply(table["g_fnu_err"], nr.normal(size=len(ra)))
 
     table["r_fnu_err"] = im_survey.return_flux_error("r", ra, dec)
@@ -152,8 +269,8 @@ def add_noisy_ew_and_el_estimate(ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu
             # Add noise - observed redshift always for OII as for LAE
             # we want to probability the lines appear by chance in the correct location for OII
             zoii = lambda_obs/config.getfloat("wavelengths", "OII") - 1.0
-            table[el_name], table[el_name + "_ERROR"] =  add_noise_to_emission_lines(ra, dec, addl_emission_lines[el_wl], zoii, el_wl, 
-                                                                                     flux_limits)
+            table[el_name], table[el_name + "_ERROR"] =  completeness.add_noise_to_emission_lines(ra, dec, el_wl*(1.0 + zoii), 
+                                                                                                  addl_emission_lines[el_name])
 
     # Compute flux limit (assuming LAE)
     table["g_flambda"] = table["g_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs) 
@@ -161,5 +278,4 @@ def add_noisy_ew_and_el_estimate(ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu
 
     table["EW_OBS"] = divide(flux_obs, g_flambda)
     table["EW_ERR"] = abs(ews)*sqrt(square(table["g_fnu_err"]/table["g_fnu"])  + flux_err/flux)
-
 

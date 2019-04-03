@@ -1,3 +1,18 @@
+2019-04-03 Daniel Farrow
+
+ *** This version still doesn't work, but it passes the unit tests ***
+
+  * simcat/luminosity_assigner.py: Pass lambda_ and the simulation density
+                                   to function that generates fluxes
+  * simcat/observational_effects.py: Fixed missing "self" arguments. Changed
+                                    some return values. Added implementation
+				    based off of the single flux limit curve
+  * tests/test_luminosity_assigner.py: Pass lambda and the simulation density
+  * tests/conftest.py: Added filenames of filters
+  * tests/test_redshift_space.py: More strigent requirements on z accuracy
+  * tests/test_observational_effects.py: Test the new observational effects
+                                         module
+
 2019-03-26 Daniel Farrow
 
  *** This version still doesn't work, but it passes the unit tests ***

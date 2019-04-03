@@ -19,6 +19,8 @@ from astropy.table import Table
 from line_classifier.lfs_ews.luminosity_function import LuminosityFunction
 from line_classifier.misc.tools import generate_cosmology_from_config
 
+from simcat.extinction_wrapper import extinction_at_position
+
 class LuminosityAssigner(LuminosityFunction):
     """
     Class for assigning luminosities to fake
@@ -383,22 +385,32 @@ class LuminosityAssigner(LuminosityFunction):
         # randomly remove objects to hit target density
         return rand.uniform(low=0.0, high=1.0, size=len(zs)) < ratios
 
-def generate_luminosities_and_fluxes(cosmo, lassigner, z, det_frac_z=None, norm_dens=False):
+def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner, 
+                                     lambda_, det_frac_z=None, norm_dens=False):
     """
-    Down sample the redshifts to give the correct number
+    Down sample the input table to give the correct number
     density versus z. Assign luminosities and fluxes from 
-    a luminosity function
+    a luminosity function. Apply extinction
 
     Parameters
     ----------
+    ra, dec : array
+        RA/DEC for applying
+        extinction
+    z : array 
+        input redshifts (no luminosity
+        function effects needed)    
+    nsim : array or float
+        number density of the simulation
+        (to do the downsampling)
     cosmo: astropy.cosmology
         a cosmology to use
     lassigner : LuminosityAssigner
         properly initialised object to 
         generate luminosities
-    z : array 
-        input redshifts (no luminosity
-        function effects needed)    
+    lambda_ : float
+        the wavelength to convert the
+        input redshifts to wavelengths
     det_frac_z :
         if passed apply a curve of detected
         fraction versus redshift
@@ -407,41 +419,23 @@ def generate_luminosities_and_fluxes(cosmo, lassigner, z, det_frac_z=None, norm_
         with correct relative but not absolute
         number density (i.e. for randoms)
 
-    Returns
-    -------
-    z, flux, L : array
-        The redshift, flux and luminosities,
-        all appropriately downsampled to
-        give the desired number density
     """
 
-    # Get number with correct RELATIVE ndensity as function of z
-    sel = lassigner.return_set_with_correct_ndensity(z, 1.0, norm_dens=False, 
+    # Get number with correct ndensity as function of z
+    sel = lassigner.return_set_with_correct_ndensity(z, nsim, norm_dens=norm_dens, 
                                                      det_frac_v_z=det_frac_z)
 
-    z = z[sel] 
+    table = table[sel] 
+    ra = ra[sel]
+    dec = dec[sel]
+    z = z[sel]
 
     # now compute luminosities and fluxes
-    L = lassigner.random_ls(z)
+    table["L"] = lassigner.random_ls(z)
     Ldist = cosmo.luminosity_distance(z).to('cm')
-    flux = L/(4.0*pi*Ldist*Ldist)
+    table["flux"] = table["L"]/(4.0*pi*Ldist*Ldist)
 
-    return z, flux, L
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    # Flux with galactic extinction
+    lambda_obs = lambda_*(1.0 + z)
+    table["E(B-V)"], table["EXTINCTION"] = extinction_at_position(ra, dec, lambda_obs)
+    table["flux_extincted"] = table["flux"]*table["EXTINCTION"]

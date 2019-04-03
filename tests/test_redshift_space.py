@@ -25,9 +25,9 @@ def test_produce_r_to_z_spline(cosmo):
     test_zs = uniform(0.0, 6.0, size=200)
     test_rs = cosmo.comoving_distance(test_zs)
 
-    test_spline = produce_r_to_z_spline(cosmo, nbins=800)
+    test_spline = produce_r_to_z_spline(cosmo, nbins=4000)
 
-    assert test_spline(test_rs) == pytest.approx(test_zs, rel=0.001)
+    assert test_spline(test_rs) == pytest.approx(test_zs, rel=0.0001)
 
 
 @pytest.mark.parametrize("zmin, zmax", [(0.0, 5.0), (1.8, 3.5)])

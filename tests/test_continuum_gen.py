@@ -20,60 +20,12 @@ from simcat.generate_snrs_from_flim_curve import read_flim_file
 from simcat.madau import mktaueff_array, mktaueff
 
 @pytest.fixture
-def datadir():
-    """ Return a py.path.local object for the test data directory"""
-    return py.path.local(os.path.dirname(__file__)).join('data')
-
-@pytest.fixture
-def flux_limits(datadir):
-    return read_flim_file( datadir.join("Line_flux_limit_5_sigma_baseline.dat").strpath)
-
-@pytest.fixture
-def g_filter_file(datadir):
-    return datadir.join("Sloan_r.txt").strpath
-
-@pytest.fixture
-def r_filter_file(datadir):
-    return datadir.join("Sloan_r.txt").strpath
-
-@pytest.fixture
-def z_filter_file(datadir):
-    return datadir.join("Sloan_z.txt").strpath
-
-@pytest.fixture
-def qe_file(datadir):
-    return datadir.join("QE_mosaic.dat").strpath
-
-@pytest.fixture
 def tophat_test_file(datadir):
     return datadir.join("tophat_test.txt").strpath
 
 @pytest.fixture
 def tophat_qe_test_file(datadir):
     return datadir.join("tophat_qe.txt").strpath
-
-
-
-#@pytest.mark.parametrize("lambda_rest, z, minus_99", [(4000.0, 0.0, False),
-#                                                      (1500.0, 2.5, False),
-#                                                      (3000.0, 2.2, True)])
-#def test_add_noise_to_emission_lines(lambda_rest, z, minus_99, flux_limits):
-#    """
-#    Test adding noise to the emission lines returns (a)
-#    different noise for different lines and (b) -99.0 when 
-#    out of spectral range
-#    """
-#    noises, error = add_noise_to_emission_lines(array([1e-18, 1e-18]), array([z, z]), array([lambda_rest, lambda_rest]), 
-#                                                flux_limits)
-#
-#    out_of_range = noises[0] < -98
-#
-#    assert out_of_range == minus_99
-#
-#    # Ensure different noise added
-#    if not out_of_range:
-#        assert abs(noises[0] - noises[1]) > 1e-30
-
 
 
 @pytest.mark.parametrize("f_el_nu", [1e-6, 1e-5, 1e-4])

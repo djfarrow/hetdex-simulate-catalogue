@@ -1,0 +1,45 @@
+"""
+
+Test the observational effects module
+
+AUTHOR: Daniel Farrow (MPE)
+
+"""
+
+
+import pytest
+from numpy.random import normal
+from simcat.observational_effects import SNRCUTCompleteness
+
+@pytest.fixture
+def snr_cut_completeness(datadir):
+    """
+    SNRCUTCompleteness class object
+
+    """
+    nsigma_curve_file = datadir.join("Line_flux_limit_5_sigma_baseline.dat").strpath
+    return SNRCUTCompleteness(nsigma_curve_file, 5.0, 1215.67)
+
+@pytest.mark.parametrize("ra, dec, lambda_, cname, inrange", 
+                         [
+                          (0.0, 0.0, 4500.0, "snr_cut", True),
+                          (0.0, 0.0, 42.0, "snr_cut", False)
+                         ]
+                        )                           
+def test_completeness_class(ra, dec, lambda_, cname, snr_cut_completeness, inrange):
+
+    if cname == "snr_cut":
+        completeness = snr_cut_completeness
+
+    NSRC = 100
+    fluxes = 5.0e-17 + 5.0e-18*normal(size=NSRC)
+
+    flux_noisey, std, det = completeness.mock_detection_run([ra]*NSRC, [dec]*NSRC, [lambda_]*NSRC, fluxes)
+
+    if inrange:
+        assert any((flux_noisey - fluxes) > 0.0)
+    else:
+        # If out of range, ensure -99.0 and undetected
+        assert not any(det)
+        assert all(flux_noisey < -98)
+

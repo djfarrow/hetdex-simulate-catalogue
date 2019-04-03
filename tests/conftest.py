@@ -30,4 +30,19 @@ def config(datadir):
 def cosmo(config):
     return generate_cosmology_from_config(config)
 
+@pytest.fixture(scope='session')
+def g_filter_file(datadir):
+    return datadir.join("Sloan_r.txt").strpath
+
+@pytest.fixture(scope='session')
+def r_filter_file(datadir):
+    return datadir.join("Sloan_r.txt").strpath
+
+@pytest.fixture(scope='session')
+def z_filter_file(datadir):
+    return datadir.join("Sloan_z.txt").strpath
+
+@pytest.fixture(scope='session')
+def qe_file(datadir):
+    return datadir.join("QE_mosaic.dat").strpath
 

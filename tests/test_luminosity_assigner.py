@@ -14,6 +14,7 @@ import pytest
 import matplotlib.pyplot as plt
 from numpy import histogram, log10, linspace, ones, array, power, trapz, sqrt, sum
 import numpy.random as rand
+from astropy.table import Table
 from simcat.luminosity_assigner import LuminosityAssigner, generate_luminosities_and_fluxes
 from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
 
@@ -135,14 +136,22 @@ def test_lf_ew_interface(config, z, ans):
 @pytest.mark.parametrize("lfname, zlims", [("lae", [1.9, 3.5]), ("oii", [0.05, 0.5])])
 def test_generate_luminosities_and_fluxes(config, cosmo, lfname, zlims):
     """
-    Just test this runs and produces output. Hopefully the
+    Just test this runs. Hopefully the
     other codes cover other possible issues
 
     """
     ntest = 10000
     zs = rand.uniform(zlims[0], zlims[1], size=ntest)
+    ra = ones(ntest)
+    dec = ones(ntest)
+    table = Table([zs], names=["DANNY"])
+
     lassigner = return_lassigner(config, lfname)
-    z, flux, L = generate_luminosities_and_fluxes(cosmo, lassigner, zs, norm_dens=True)
+    generate_luminosities_and_fluxes(table, ra, dec, zs, 1.0, cosmo, 
+                                     lassigner, 1215.67, norm_dens=True)
+
+
+
 
 
 #test_luminosities(2.5, "lae", plot=True)
