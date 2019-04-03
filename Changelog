@@ -1,5 +1,17 @@
 2019-04-03 Daniel Farrow
 
+  * setup.py: Added entry point for new mock tool
+  Return the modified table:
+  * simcat/equivalent_width.py
+  * simcat/luminosity_assigner.py
+  * simcat/mangle.py: ported to py3
+  * simcat/observational_effects.py: Fixed references to missing stuff
+  * simcat/generate_catalogues.py: New code to generate the randoms/mocks
+  * simcat/prepare_lognormal_cats.py: Python 3 support (might not work
+     anymore)
+
+2019-04-03 Daniel Farrow
+
  *** This version still doesn't work, but it passes the unit tests ***
 
   * simcat/luminosity_assigner.py: Pass lambda_ and the simulation density

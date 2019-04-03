@@ -329,5 +329,5 @@ def add_continuum_ew_and_els(config, table, flux, z, ew, c_gen, nsubs=60):
     table["r_fnu"] = fluxes["r"]
     table["z_fnu"] = fluxes["z"]
 
-    return addl_emission_lines
+    return table, addl_emission_lines
 

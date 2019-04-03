@@ -439,3 +439,6 @@ def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner,
     lambda_obs = lambda_*(1.0 + z)
     table["E(B-V)"], table["EXTINCTION"] = extinction_at_position(ra, dec, lambda_obs)
     table["flux_extincted"] = table["flux"]*table["EXTINCTION"]
+
+    return table
+

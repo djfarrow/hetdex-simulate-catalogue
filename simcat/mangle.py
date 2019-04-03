@@ -52,7 +52,7 @@ def apply_mangle_mask(ra, dec, mask_fname, mangle_bin, tmpname="tmp.txt"):
     indices = []
     polyids = []
     with open(ployid_name) as fp:
-        fp.next() # skip header line
+        fp.readline() # skip header line
         for i, line in enumerate(fp):
             els = line.split()
             # if has polyid

@@ -8,10 +8,12 @@ AUTHOR: Daniel Farrow
 """
 
 from abc import ABC, abstractmethod
-from numpy import multiply, array
+from numpy import multiply, array, divide, sqrt, square
+
 from scipy.interpolate import interp1d
 import numpy.random as nr
 from astropy.table import Table
+from astropy import constants as const
 
 class Completeness(ABC):
     """
@@ -215,7 +217,7 @@ def add_noise_to_emission_lines(ra, dec, fluxes, z, lambda_rest, flux_limits, sn
     return fluxes, noise_levels
 
 
-def add_noisy_ew_and_el_estimate(ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu, r_fnu, z_fnu, im_survey, 
+def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu, r_fnu, z_fnu, im_survey, 
                                  completeness, addl_el_names, addl_emission_lines):
     """
     Add noise to the EW, continuum measurements and other
@@ -223,6 +225,10 @@ def add_noisy_ew_and_el_estimate(ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu
 
     Parameters
     ----------
+    table : astropy.table:Table
+        table to add stuff to
+    config : argparse
+        Configuration object
     ra, dec : array 
         ra, dec of the sources
     lambda_obs : array
@@ -259,8 +265,6 @@ def add_noisy_ew_and_el_estimate(ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu
     table["z_fnu_err"] = im_survey.return_flux_error("z", ra, dec)
     table["z_fnu_obs"] = z_fnu + multiply(table["z_fnu_err"], nr.normal(size=len(ra)))
 
-    table["rz_fnu_ratio"] = fluxes["r"]/fluxes["z"]
-
     if type(addl_el_names) != type(None):
         for el_name in addl_el_names:
     
@@ -270,12 +274,14 @@ def add_noisy_ew_and_el_estimate(ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu
             # we want to probability the lines appear by chance in the correct location for OII
             zoii = lambda_obs/config.getfloat("wavelengths", "OII") - 1.0
             table[el_name], table[el_name + "_ERROR"] =  completeness.add_noise_to_emission_lines(ra, dec, el_wl*(1.0 + zoii), 
-                                                                                                  addl_emission_lines[el_name])
+                                                                                                  addl_emission_lines[el_wl])
 
     # Compute flux limit (assuming LAE)
     table["g_flambda"] = table["g_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs) 
     table["r_flambda"] = table["r_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs)
 
-    table["EW_OBS"] = divide(flux_obs, g_flambda)
-    table["EW_ERR"] = abs(ews)*sqrt(square(table["g_fnu_err"]/table["g_fnu"])  + flux_err/flux)
+    table["EW_OBS"] = divide(table["FLUX_OBS"], table["g_flambda"])
+    table["EW_ERR"] = abs(ews)*sqrt(square(table["g_fnu_err"]/table["g_fnu"])  + square(table["FLUX_ERR"]/table["FLUX_OBS"]))
+
+    return table
 

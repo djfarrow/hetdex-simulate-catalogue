@@ -19,8 +19,11 @@ def datadir():
     return py.path.local(os.path.dirname(__file__)).join('data')
 
 @pytest.fixture(scope='session')
-def config(datadir):
-    config_fn = datadir.join("universe.cfg").strpath
+def config_fn(datadir):
+    return datadir.join("universe.cfg").strpath
+
+@pytest.fixture(scope='session')
+def config(config_fn):
     config = RawConfigParser()
     config.read(config_fn)
 

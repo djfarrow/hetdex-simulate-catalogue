@@ -13,7 +13,7 @@ from __future__ import absolute_import, print_function
 
 import glob
 import argparse
-import ConfigParser
+from configparser import ConfigParser
 import numpy.random as nr
 from numpy import array, pi, arange, linspace, sqrt, cos, deg2rad, multiply, divide, zeros, square
 from scipy.interpolate import interp1d
@@ -357,7 +357,7 @@ def prepare_lognormal_catalogue(args = None):
 
 
     print("Adding redshifts")
-    add_observed_redshift(table, lambda_=lambda_)
+    add_observed_redshift(table, config, lambda_=lambda_)
 
     print("Cutting redshift range")
     zlow = config.getfloat('Simulation', 'zlow') 
@@ -410,6 +410,7 @@ def prepare_lognormal_catalogue(args = None):
         # Has to be LAE redshift here 
         table["SNR"], table["SNR_OBS"], table["FLUX_OBS_EXTINCTED"], table["FLUX_ERR_EXTINCTED"] = generate_snr_values(flux_limits, table["z"], table["flux_extincted"], seed=opts.seed)
         detected = table["SNR_OBS"] > 5.0 # Has to correspond to flux in the flim file
+
     else:
         # XXX DOUBLE CHECK THE CORRECT REDSHIFT IS USED HERE!!! XXX don't use table["lambda"]
         table["DETFRAC"]  = apply_sencubes(table["ra"], table["dec"], table["lambda"]*(1.0 + table["z"]), table["flux"], 

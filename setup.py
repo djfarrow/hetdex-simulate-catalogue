@@ -34,13 +34,17 @@ setup(
     install_requires=install_requires,
     extra_requires=extra_requires,
 
+    entry_points = {'console_scripts':
+                    ['hetdex_mock_catalogue = simcat.generate_catalogues:generate_catalogue',
+                    ]
+                   },
+
     classifiers=["Development Status :: 3 - Alpha",
                  "Environment :: Console",
                  "Intended Audience :: Developers",
                  "Intended Audience :: Science/Research",
                  "License :: OSI Approved :: GNU General Public License (GPL)",
                  "Operating System :: Unix",
-                 "Programming Language :: Python :: 2.7",
                  "Programming Language :: Python :: 3.4",
                  "Programming Language :: Python :: 3.5",
                  "Topic :: Scientific/Engineering :: Astronomy",
