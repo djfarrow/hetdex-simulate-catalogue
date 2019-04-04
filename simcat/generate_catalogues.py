@@ -10,7 +10,7 @@ AUTHOR: Daniel Farrow
 
 """
 
-from numpy import multiply, array, arange
+from numpy import multiply, array, arange, linspace
 from numpy.ma import asarray
 import numpy.random as nr
 import argparse
@@ -23,13 +23,120 @@ from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
 from line_classifier.misc.tools import generate_cosmology_from_config
 from line_classifier.probs.classification_prob import source_prob
 
+from hetdex_api.flux_limits.hdf5_sensitivity_cubes import SensitivityCubeHDF5Container
+
 from simcat.mangle import apply_mangle_mask 
 from simcat.redshift_space import add_observed_redshift, generate_redshifts
 from simcat.luminosity_assigner import LuminosityAssigner, generate_luminosities_and_fluxes 
 from simcat.continuum_gen import Filter, ContinuumGenerator
 from simcat.imaging import ImagingSurvey 
 from simcat.equivalent_width import add_continuum_ew_and_els
-from simcat.observational_effects import SNRCUTCompleteness, add_noisy_ew_and_el_estimate
+from simcat.observational_effects import SNRCUTCompleteness, SensitivityHDF5Completeness, add_noisy_ew_and_el_estimate
+
+def compute_n_per_ifu(lassigner, cosmo, zlow, zhigh, mult):
+    """
+    Compute the number of randoms needed per IFU,
+    for a simulation based on the highest density
+    within the redshift range zlow to zhigh. Pick
+    the highest n(z), as later we'll downsample this
+    catalogue to get the correct n(z)
+
+    Parameters
+    ----------
+    lassigner : LuminosityAssigner
+        to compute the required densities
+    cosmo :
+        astropy cosmology object
+    zlow, zhigh : float
+        the redshift range
+    mult : float
+        a multiplier for the actual density
+
+    Returns
+    -------
+    nsrc : int
+        number of sources per IFU
+    """
+    # Fraction of sky in a cube (assuming 70x70 arcsec size and small angles)
+    skyfrac_ifu = 70*70/(3600.0*3600.0*41252.96124941928) 
+    zs = linspace(zlow, zhigh, 10000)
+ 
+    # Density per Mpc
+    maximum_dens = max(lassigner.n_with_completeness(zs))    
+    vol_in_mpc = cosmo.comoving_volume(zhigh) - cosmo.comoving_volume(zlow) 
+
+    # Sanity check stuff
+    #zmids = 0.5*(zs[:-1] + zs[1:])
+    #nreally = (cosmo.comoving_volume(zs[1:]).value - cosmo.comoving_volume(zs[:-1]).value)*lassigner.n_with_completeness(zmids)
+    #nreallytot = sum(nreally)*skyfrac_ifu
+    #print("Expect {:f} sources per IFU".format(nreallytot))
+
+    return int((vol_in_mpc.value)*mult*maximum_dens*skyfrac_ifu)
+    
+
+def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
+    """
+    Generate a set of random positions and redshifts from an
+    HDF5 sensitivity cube container, using the
+    included WCS. Return in the form of a table
+
+    Parameters
+    ----------
+    filename : str
+        the filename of the HDF5
+    config :
+        the configuration object
+    cosmo : 
+        an astropy cosmology object
+    nsrc : int
+        the number of sources per IFU
+    """
+    hdfcont = SensitivityCubeHDF5Container(filename)
+
+    ras = []
+    decs = []
+    ifuslots = []
+    xs = []
+    ys = []
+
+    for ifuslot, scube in hdfcont.itercubes():
+
+        # Draw actual nsrc for this IFU with Poisson
+        # sampling
+        nsrc_ifu = nr.poisson(nsrc)
+
+        # Generate randoms in pixel space then transform
+        xsize = scube.f50vals.shape[2] 
+        ysize = scube.f50vals.shape[1]
+        x = nr.uniform(0, xsize, size=nsrc_ifu)
+        y = nr.uniform(0, ysize, size=nsrc_ifu)
+        z = [500]*nsrc_ifu
+        ra, dec, lambda_ = scube.wcs.all_pix2world(x, y, z, 0)
+        
+        xs.extend(x)
+        ys.extend(y)
+        ras.extend(ra)
+        decs.extend(dec)
+        ifuslots.extend([ifuslot]*len(ra))
+
+    table = Table([array(ras), array(decs), array(ifuslots), array(xs), array(ys)], names=["ra", "dec", "ifuslot", "x", "y"])
+
+    # Generate redshifts
+    zlow = config.getfloat('Simulation', 'zlow') 
+    zhigh = config.getfloat('Simulation', 'zhigh')
+    rdist, z = generate_redshifts(zlow, zhigh, cosmo, len(table))
+
+    table["z"] = z
+ 
+    # The same here as no RSD in randoms
+    table["z_realspace_true"] = z
+    shot = hdfcont.h5file.list_nodes(hdfcont.h5file.root)[0]
+    table["datevshot"] = (shot._v_name).strip('virus_')
+    print(table["datevshot"])
+
+    return table
+
+
 
 def read_ransack_file(filename, config, cosmo, fits=True):
     """
@@ -223,7 +330,7 @@ def generate_catalogue(args = None):
     parser.add_argument("fname", type=str, help="Input file name")
     parser.add_argument("outname", type=str, help="Output file name")
     parser.add_argument('--seed', default=None, help="Seed for RNG", type=int) #XXX doesn't seem to work properly?
-    parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", "ransack"], help="The type of input file")
+    parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", "ransack", "sencubes"], help="The type of input file")
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
     parser.add_argument('--fracgals', type=float, help="Fraction of galaxies to use (i.e. randomly downsample) default=1.0 (i.e. all)", default=1.0)
@@ -248,6 +355,8 @@ def generate_catalogue(args = None):
     cosmo = generate_cosmology_from_config(config)
     addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"] 
     lassigner, c_gen, ew = setup_l_con_ew_assigners(config, addl_el_names)
+    zlow = config.getfloat('Simulation', 'zlow') 
+    zhigh = config.getfloat('Simulation', 'zhigh')
 
     # Read in the catalogue
     print("Reading from file")
@@ -255,22 +364,25 @@ def generate_catalogue(args = None):
         table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, fracgals=opts.fracgals)
     elif opts.mode == "ransack":
         table = read_ransack_file(opts.fname, config, cosmo)
+    elif opts.mode == "sencubes":
+        nsrc = compute_n_per_ifu(lassigner, cosmo, zlow, zhigh, 20.0)
+        print("Initially adding {:d} sources per IFU".format(nsrc))
+        table = randoms_from_hdf_scubes(opts.fname, config, cosmo, nsrc)
 
     print("Cutting redshift range")
-    zlow = config.getfloat('Simulation', 'zlow') 
-    zhigh = config.getfloat('Simulation', 'zhigh')
     sel = (table["z"] > zlow) & (table["z"] < zhigh)
     table = table[sel]
 
     if len(table) == 0: 
         raise Exception("No objects survived the redshift cut!")
 
-    print("Applying Mangle mask")
-    mask_fname = config.get('Simulation', 'mask')
-    mangle_bin = config.get('Paths', 'mangle_bin')
-    sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, mangle_bin, tmpname=opts.fname + ".txt")
-    table = table[sel2]
-    table["SHOT_NAME"] = polyids
+    if not opts.mode == "sencubes":
+        print("Applying Mangle mask")
+        mask_fname = config.get('Simulation', 'mask')
+        mangle_bin = config.get('Paths', 'mangle_bin')
+        sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, mangle_bin, tmpname=opts.fname + ".txt")
+        table = table[sel2]
+        table["SHOT_NAME"] = polyids
 
     print("Generating luminosities and fluxes")
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line"))
@@ -281,14 +393,17 @@ def generate_catalogue(args = None):
                                                  lambda_ = lambda_) 
     else:
         table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], array(table["z_realspace_true"]), 
-                                                 1.0, cosmo, lassigner,
+                                                 -99.0, cosmo, lassigner,
                                                  lambda_ = lambda_, norm_dens = True) 
 
     print("Adding noise to the main emission line!")
 
     # Define model of completeness
-    completeness = SNRCUTCompleteness(config.get('Simulation', 'flux_limits'), 
-                                      5.0, config.getfloat("wavelengths", "LAE")) 
+    if opts.mode != "sencubes":
+        completeness = SNRCUTCompleteness(config.get('Simulation', 'flux_limits'), 
+                                          5.0, config.getfloat("wavelengths", "LAE")) 
+    else:
+        completeness = SensitivityHDF5Completeness(opts.fname, 6.0)
 
     table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det = completeness.mock_detection_run(table["ra"], table["dec"],
                                                                                         lambda_*(1.0 + table["z"]), 

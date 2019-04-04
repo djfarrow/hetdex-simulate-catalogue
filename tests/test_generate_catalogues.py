@@ -22,8 +22,10 @@ def test_setup_l_con_ew_assigners(config):
     #l, con, ew = setup_l_con_ew_assigners(config, addl_el_names)
 
 
-@pytest.mark.parametrize('input_, flags', [("lognorm_in_test.fits", None),
-                                           ("test_randoms.fits", ["--mode", "ransack"])
+@pytest.mark.parametrize('input_, flags', [
+                                           #("lognorm_in_test.fits", None),
+                                           #("test_randoms.fits", ["--mode", "ransack"]),
+                                           ("test_scube_hdf.h5", ["--mode", "sencubes"])
                                           ])
 
 def test_generate_catalogue(config_fn, input_, datadir, flags, tmpdir):

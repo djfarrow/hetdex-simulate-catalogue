@@ -1,3 +1,8 @@
+2019-04-04 Daniel Farrow
+
+  * simcat/generate_catalogues.py: Added support for HDF5 files
+  * simcat/observational_effects.py: ""
+
 2019-04-03 Daniel Farrow
 
   * simcat/generate_catalogues.py: Added support for ransack catalogues 
