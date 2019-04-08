@@ -1,3 +1,12 @@
+2019-04-08 Daniel Farrow
+
+  * simcat/generate_catalogues.py: Transform redshifts correctly if OII. 
+  * simcat/observational_effects.py: Fix bug in code that assigns IFUs from
+                                     ra/dec
+  * tests/test_generate_catalogues.py: Reenable accidentally deactivated tests
+  * scripts/submit_generate_randoms_hdr1.sh: Code to generate the randoms for
+       HDR1
+
 2019-04-04 Daniel Farrow
 
   * simcat/generate_catalogues.py: Added support for HDF5 files

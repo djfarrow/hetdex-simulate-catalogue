@@ -23,8 +23,8 @@ def test_setup_l_con_ew_assigners(config):
 
 
 @pytest.mark.parametrize('input_, flags', [
-                                           #("lognorm_in_test.fits", None),
-                                           #("test_randoms.fits", ["--mode", "ransack"]),
+                                           ("lognorm_in_test.fits", None),
+                                           ("test_randoms.fits", ["--mode", "ransack"]),
                                            ("test_scube_hdf.h5", ["--mode", "sencubes"])
                                           ])
 

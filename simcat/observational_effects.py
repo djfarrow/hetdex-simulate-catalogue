@@ -199,7 +199,7 @@ class SensitivityHDF5Completeness(Completeness):
 
         for ifuslot, scube in self.hdfcont.itercubes():
 
-            xsize = scube.f50vals.shape[0]
+            xsize = scube.f50vals.shape[2]
             ysize = scube.f50vals.shape[1]
             ix, iy, iz = scube.wcs.all_world2pix(ra, dec, 4000.0, 0)
             ifuslots[(ix < xsize) & (iy < ysize) & (ix > 0) & (iy > 0)] = ifuslot
@@ -333,7 +333,6 @@ class SensitivityHDF5Completeness(Completeness):
 
         return flux_noisey, std, det
 
- 
 
 class SNRCUTCompleteness(Completeness):
     """

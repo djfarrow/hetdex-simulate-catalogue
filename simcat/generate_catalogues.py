@@ -33,7 +33,7 @@ from simcat.imaging import ImagingSurvey
 from simcat.equivalent_width import add_continuum_ew_and_els
 from simcat.observational_effects import SNRCUTCompleteness, SensitivityHDF5Completeness, add_noisy_ew_and_el_estimate
 
-def compute_n_per_ifu(lassigner, cosmo, zlow, zhigh, mult):
+def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
     """
     Compute the number of randoms needed per IFU,
     for a simulation based on the highest density
@@ -58,18 +58,30 @@ def compute_n_per_ifu(lassigner, cosmo, zlow, zhigh, mult):
         number of sources per IFU
     """
     # Fraction of sky in a cube (assuming 70x70 arcsec size and small angles)
-    skyfrac_ifu = 70*70/(3600.0*3600.0*41252.96124941928) 
-    zs = linspace(zlow, zhigh, 10000)
+    skyfrac_ifu = 50*50/(3600.0*3600.0*41252.96124941928) 
+
+    # Convert to redshift of a different line if needed
+    lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
+    lambda_lae = config.getfloat("wavelengths", "LAE")
+    zlow = (zlow + 1.)*lambda_lae/lambda_ - 1.0
+    zhigh = (zhigh + 1.)*lambda_lae/lambda_ - 1.0
+ 
+    zs = linspace(zlow, zhigh, 100000)
  
     # Density per Mpc
     maximum_dens = max(lassigner.n_with_completeness(zs))    
     vol_in_mpc = cosmo.comoving_volume(zhigh) - cosmo.comoving_volume(zlow) 
 
     # Sanity check stuff
-    #zmids = 0.5*(zs[:-1] + zs[1:])
-    #nreally = (cosmo.comoving_volume(zs[1:]).value - cosmo.comoving_volume(zs[:-1]).value)*lassigner.n_with_completeness(zmids)
-    #nreallytot = sum(nreally)*skyfrac_ifu
-    #print("Expect {:f} sources per IFU".format(nreallytot))
+    zmids = 0.5*(zs[:-1] + zs[1:])
+    volslices = cosmo.comoving_volume(zs[1:]).value - cosmo.comoving_volume(zs[:-1]).value
+    nreally = volslices*lassigner.n_with_completeness(zmids)
+    nreallytot = sum(nreally)*skyfrac_ifu
+   
+    #table = Table([zmids, nreally, volslices, lassigner.n_with_completeness(zmids)])
+    #table.write("lowz.fits")
+
+    print("Expect {:f} sources per IFU".format(nreallytot))
 
     return int((vol_in_mpc.value)*mult*maximum_dens*skyfrac_ifu)
     
@@ -112,7 +124,9 @@ def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
         y = nr.uniform(0, ysize, size=nsrc_ifu)
         z = [500]*nsrc_ifu
         ra, dec, lambda_ = scube.wcs.all_pix2world(x, y, z, 0)
-        
+   
+        print("Inserted {:d} in {:s}".format(len(ra), ifuslot))
+       
         xs.extend(x)
         ys.extend(y)
         ras.extend(ra)
@@ -124,15 +138,22 @@ def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
     # Generate redshifts
     zlow = config.getfloat('Simulation', 'zlow') 
     zhigh = config.getfloat('Simulation', 'zhigh')
+ 
+    # Convert to redshift of a different line if needed
+    lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
+    lambda_lae = config.getfloat("wavelengths", "LAE")
+    zlow = (zlow + 1.)*lambda_lae/lambda_ - 1.0
+    zhigh = (zhigh + 1.)*lambda_lae/lambda_ - 1.0
+
     rdist, z = generate_redshifts(zlow, zhigh, cosmo, len(table))
 
-    table["z"] = z
+    # Redshift assuming LAE
+    table["z"] = (z + 1.0)*lambda_/lambda_lae - 1.0
  
-    # The same here as no RSD in randoms
+    # True redshift
     table["z_realspace_true"] = z
     shot = hdfcont.h5file.list_nodes(hdfcont.h5file.root)[0]
     table["datevshot"] = (shot._v_name).strip('virus_')
-    print(table["datevshot"])
 
     return table
 
@@ -173,11 +194,19 @@ def read_ransack_file(filename, config, cosmo, fits=True):
     # Generate redshifts
     zlow = config.getfloat('Simulation', 'zlow') 
     zhigh = config.getfloat('Simulation', 'zhigh')
+
+    # Convert to redshift of a different line if needed
+    lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
+    lambda_lae = config.getfloat("wavelengths", "LAE")
+    zlow = (zlow + 1.)*lambda_lae/lambda_ - 1.0
+    zhigh = (zhigh + 1.)*lambda_lae/lambda_ - 1.0
+
     rdist, z = generate_redshifts(zlow, zhigh, cosmo, len(table))
 
-    table["z"] = z
- 
-    # The same here as no RSD in randoms
+    # Redshift assuming LAE
+    table["z"] = (z + 1.0)*lambda_/lambda_lae - 1.0
+
+    # True realspace redshift
     table["z_realspace_true"] = z
  
     return table
@@ -365,7 +394,7 @@ def generate_catalogue(args = None):
     elif opts.mode == "ransack":
         table = read_ransack_file(opts.fname, config, cosmo)
     elif opts.mode == "sencubes":
-        nsrc = compute_n_per_ifu(lassigner, cosmo, zlow, zhigh, 20.0)
+        nsrc = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, 20.0)
         print("Initially adding {:d} sources per IFU".format(nsrc))
         table = randoms_from_hdf_scubes(opts.fname, config, cosmo, nsrc)
 
@@ -385,8 +414,9 @@ def generate_catalogue(args = None):
         table["SHOT_NAME"] = polyids
 
     print("Generating luminosities and fluxes")
-    lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line"))
- 
+    lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
+    lambda_lae = config.getfloat("wavelengths", "LAE")
+
     if opts.mode == "lognorm":
         table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], table["z_realspace_true"], 
                                                  table["ndens"], cosmo, lassigner,
@@ -406,7 +436,7 @@ def generate_catalogue(args = None):
         completeness = SensitivityHDF5Completeness(opts.fname, 6.0)
 
     table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det = completeness.mock_detection_run(table["ra"], table["dec"],
-                                                                                        lambda_*(1.0 + table["z"]), 
+                                                                                        lambda_lae*(1.0 + table["z"]), 
                                                                                         table["flux_extincted"])  
     
     # Cut to detected sources
@@ -422,7 +452,7 @@ def generate_catalogue(args = None):
                                                           ew, c_gen, nsubs=60)
 
     print("Adding noise to EW and other emission lines!")
-    table = add_noisy_ew_and_el_estimate(table, config, table["ra"], table["dec"], table["flux"], table["FLUX_OBS"], lambda_*(1.0 + table["z"]),
+    table = add_noisy_ew_and_el_estimate(table, config, table["ra"], table["dec"], table["flux"], table["FLUX_OBS"], lambda_lae*(1.0 + table["z"]),
                                          table["EW_TRUE"], table["g_fnu"], table["r_fnu"], table["z_fnu"], im_survey,
                                          completeness, addl_el_names, addl_emission_lines)
 
