@@ -349,6 +349,9 @@ class LuminosityAssigner(LuminosityFunction):
            density but instead a set with the correct relative
            number density across redshift. Useful for generating
            e.g. randoms. If set nsim value is ignored. Default is False. 
+           Be careful when using this to set a particular absolute
+           density as it takes nsim from the maximum density as sampled
+           by the input redshifts. 
 
         Returns
         -------
@@ -362,6 +365,7 @@ class LuminosityAssigner(LuminosityFunction):
         # target number densities
         ntargets = self.n_with_completeness(zs, det_frac_v_z=det_frac_v_z)
 
+        # this can cause issues when trying to set correct absolute density
         if norm_dens:
             nsim = max(ntargets)
 

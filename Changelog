@@ -1,3 +1,9 @@
+2019-04-09 Daniel Farrow
+
+  * simcat/generate_catalogues.py: replaced IFU size with cube size. New deal
+             with absolute number densities correctly
+  * simcat/luminosity_assigner.py: added some cautionary comments
+
 2019-04-08 Daniel Farrow
 
   * simcat/generate_catalogues.py: Transform redshifts correctly if OII. 

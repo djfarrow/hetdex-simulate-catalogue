@@ -58,7 +58,8 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
         number of sources per IFU
     """
     # Fraction of sky in a cube (assuming 70x70 arcsec size and small angles)
-    skyfrac_ifu = 50*50/(3600.0*3600.0*41252.96124941928) 
+    cube_size = 70
+    skyfrac_ifu = cube_size*cube_size/(3600.0*3600.0*41252.96124941928) 
 
     # Convert to redshift of a different line if needed
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
@@ -83,7 +84,7 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
 
     print("Expect {:f} sources per IFU".format(nreallytot))
 
-    return int((vol_in_mpc.value)*mult*maximum_dens*skyfrac_ifu)
+    return int((vol_in_mpc.value)*mult*maximum_dens*skyfrac_ifu), maximum_dens
     
 
 def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
@@ -391,10 +392,11 @@ def generate_catalogue(args = None):
     print("Reading from file")
     if opts.mode == "lognorm":
         table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, fracgals=opts.fracgals)
+        ndens = table["ndens"]
     elif opts.mode == "ransack":
         table = read_ransack_file(opts.fname, config, cosmo)
     elif opts.mode == "sencubes":
-        nsrc = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, 20.0)
+        nsrc, ndens = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, 20.0)
         print("Initially adding {:d} sources per IFU".format(nsrc))
         table = randoms_from_hdf_scubes(opts.fname, config, cosmo, nsrc)
 
@@ -417,11 +419,12 @@ def generate_catalogue(args = None):
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
     lambda_lae = config.getfloat("wavelengths", "LAE")
 
-    if opts.mode == "lognorm":
+    if opts.mode != "ransack":
         table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], table["z_realspace_true"], 
-                                                 table["ndens"], cosmo, lassigner,
+                                                 ndens, cosmo, lassigner,
                                                  lambda_ = lambda_) 
-    else:
+    else: 
+        # the way number density is dealt with is not reliable if you want the correct absolute n density here
         table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], array(table["z_realspace_true"]), 
                                                  -99.0, cosmo, lassigner,
                                                  lambda_ = lambda_, norm_dens = True) 
