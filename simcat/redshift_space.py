@@ -9,7 +9,7 @@ from numpy.random import uniform
 from scipy.interpolate import interp1d
 import astropy.constants as const
 
-def produce_r_to_z_spline(cosmo, nbins=400, zmin=0.0, zmax=6.0):
+def produce_r_to_z_spline(cosmo, nbins=4000, zmin=0.0, zmax=6.0):
     """
     Produce a spline to go from comoving distance
     to redshift
@@ -73,7 +73,7 @@ def return_rsd_z(x, y, z, vx, vy, vz, zz):
 
     return zz_rs
 
-def add_observed_redshift(table, config, lambda_=1215.67):
+def add_observed_redshift(table, config, lambda_=1215.668):
 
     """
     Add observed redshifts to a catalogue, for 

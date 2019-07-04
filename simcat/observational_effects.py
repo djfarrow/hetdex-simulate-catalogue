@@ -97,11 +97,20 @@ class SensitivityCubeCompleteness(Completeness):
         the number of sigmas corresponding to 
         a detection (used to add realistic 
         noise)
+    recalib_fn : str
+        file containing polynomial terms
+        to apply as a flux recalibration
 
     """
-    def __init__(self, scube, nsigma):
+    def __init__(self, scube, nsigma, recalib_fn=None):
 
         self.scube = scube
+        self.recalib_fn = recalib_fn
+
+        if self.recalib_fn:
+            print("Will apply flux reclibration to cubes!")
+            self.scube.apply_flux_recalibration(self.recalib_fn)
+
         self.nsigma = nsigma
 
     def return_noise(self, ra, dec, wavelengths):
@@ -170,11 +179,18 @@ class SensitivityHDF5Completeness(Completeness):
         the number of sigmas corresponding to 
         a detection (used to add realistic 
         noise)
+
+    recalib_fn : str
+        if passed, recalibrate the sensitivity
+        cube using a polynomial
+
     """
-    def __init__(self, filename, nsigma):
+    def __init__(self, filename, nsigma, recalib_fn=None):
 
         self.hdfcont = SensitivityCubeHDF5Container(filename)
         self.nsigma = nsigma
+        self.recalib_fn = recalib_fn
+ 
 
     def compute_ifuslots(self, ra, dec):
         """
@@ -235,7 +251,8 @@ class SensitivityHDF5Completeness(Completeness):
        
         for ifuslot, scube in self.hdfcont.itercubes():
             sel = (ifuslots == ifuslot)
-            sccube = SensitivityCubeCompleteness(scube, self.nsigma)
+            sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_fn=self.recalib_fn)
+
             if nany(sel):
                 std[sel] = sccube.return_noise(ra[sel], dec[sel], wavelength[sel])
         
@@ -274,7 +291,8 @@ class SensitivityHDF5Completeness(Completeness):
        
         for ifuslot, scube in self.hdfcont.itercubes():
             sel = (ifuslots == ifuslot)
-            sccube = SensitivityCubeCompleteness(scube, self.nsigma)
+            sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_fn=self.recalib_fn)
+
             if nany(sel):
                 flux_noisey[sel], std[sel] = sccube.add_noise_to_emission_lines(ra[sel], dec[sel], wavelength[sel], fluxes[sel])
 
@@ -327,7 +345,8 @@ class SensitivityHDF5Completeness(Completeness):
  
         for ifuslot, scube in self.hdfcont.itercubes():
             sel = (ifuslots == ifuslot) 
-            sccube = SensitivityCubeCompleteness(scube, self.nsigma)
+            sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_fn=self.recalib_fn)
+
             if nany(sel):
                 flux_noisey[sel], std[sel], det[sel] = sccube.mock_detection_run(ra[sel], dec[sel], wavelength[sel], fluxes[sel])
 

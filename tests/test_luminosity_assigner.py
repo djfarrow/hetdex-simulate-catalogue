@@ -48,9 +48,9 @@ def test_number_density(config, z, lfname):
     n_per_mpc = lassigner.return_n_at_z(z)
     n_per_mpc_interp = lassigner.n_with_completeness(z)
 
-    # within 1% of truth?
-    assert abs(n_per_mpc/n_per_mpc_ref - 1.0) < 0.01
-    assert abs(n_per_mpc_interp/n_per_mpc_ref - 1.0) < 0.01
+    # within 0.5% of truth?
+    assert abs(n_per_mpc/n_per_mpc_ref - 1.0) < 0.005
+    assert abs(n_per_mpc_interp/n_per_mpc_ref - 1.0) < 0.005
 
 
 
@@ -66,8 +66,6 @@ def test_luminosities(config, z, lfname, plot = False):
     # assign luminosities and measure resultant LF
     zs = z*ones(1000000)
     ls = lassigner.random_ls(zs)
-
-    print(ls)
   
     # generate luminosity bins
     nsub = 20 
@@ -84,8 +82,6 @@ def test_luminosities(config, z, lfname, plot = False):
     err[hist == 0] = 1e6 # big error for empty hist  
     lf_err = err/lf_norm
  
-    print(lf)
-
     # get model LF for this redshift integrate within
     # bins to get better accuracy
     lfmod = lassigner.return_lf_at_z(z, normed=True)
@@ -109,7 +105,7 @@ def test_luminosities(config, z, lfname, plot = False):
     print("Which are bigger than 20* the error:")
     print(diff > 20.0*lf_err)
 
-    # ensure all bins with 5-sigma 
+    # ensure all bins with 20-sigma 
     assert all(diff < 20.0*lf_err)
 
 

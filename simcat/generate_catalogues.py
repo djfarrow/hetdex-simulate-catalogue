@@ -112,6 +112,7 @@ def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
     xs = []
     ys = []
 
+    
     for ifuslot, scube in hdfcont.itercubes():
 
         # Draw actual nsrc for this IFU with Poisson
@@ -245,7 +246,7 @@ def read_lognormal_sim(filename, config, h=1.0, old_input=False, fracgals=1.0):
     # read input
     table = Table.read(filename)
     if fracgals < 0.99999:
-        rsamp = nr.uniform(size=len(table)) < opts.fracgals
+        rsamp = nr.uniform(size=len(table)) < fracgals
         table = table[rsamp]
 
     # Stuff for old catalogue versions
@@ -286,7 +287,9 @@ def read_lognormal_sim(filename, config, h=1.0, old_input=False, fracgals=1.0):
 
     print("Adding redshifts")
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line"))
+    #print(table["z"][1:10])
     add_observed_redshift(table, config, lambda_=lambda_)
+    #print(table["z_realspace_true"][1:10])
 
     return table
   
@@ -403,6 +406,7 @@ def generate_catalogue(args = None):
     print("Cutting redshift range")
     sel = (table["z"] > zlow) & (table["z"] < zhigh)
     table = table[sel]
+    ndens = ndens[sel]
 
     if len(table) == 0: 
         raise Exception("No objects survived the redshift cut!")
@@ -414,6 +418,7 @@ def generate_catalogue(args = None):
         sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, mangle_bin, tmpname=opts.fname + ".txt")
         table = table[sel2]
         table["SHOT_NAME"] = polyids
+        ndens = ndens[sel2]
 
     print("Generating luminosities and fluxes")
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
@@ -431,12 +436,17 @@ def generate_catalogue(args = None):
 
     print("Adding noise to the main emission line!")
 
+    if config.has_option('General', 'flux_recalib'):
+        recalib_fn = config.get('General', 'flux_recalib')
+    else:
+        recalib_fn = None
+
     # Define model of completeness
     if opts.mode != "sencubes":
         completeness = SNRCUTCompleteness(config.get('Simulation', 'flux_limits'), 
-                                          5.0, config.getfloat("wavelengths", "LAE")) 
+                                          5.0, config.getfloat("wavelengths", "LAE"))
     else:
-        completeness = SensitivityHDF5Completeness(opts.fname, 6.0)
+        completeness = SensitivityHDF5Completeness(opts.fname, 6.0, recalib_fn=recalib_fn) 
 
     table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det = completeness.mock_detection_run(table["ra"], table["dec"],
                                                                                         lambda_lae*(1.0 + table["z"]), 

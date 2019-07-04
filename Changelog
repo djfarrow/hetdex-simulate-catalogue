@@ -1,3 +1,24 @@
+04-07-2019 Daniel Farrow
+
+  * scripts/submit_generate_randoms.sh: Support for new conda stuff
+  * simcat/generate_catalogues.py: Fixed bug with fracgals downsampling. Added
+      recalibration option
+  * tests/test_luminosity_assigner.py: Modified a few test parameters
+  * simcat/luminosity_assigner.py: Modified commented out line to produce more
+      debugging output
+  * simcat/observational_effects.py: Add optional flux limit cube
+      recalibration
+  * simcat/redshift_space.py: Define lambda LAE to more decimal places
+  * scripts/submit_lognormal_to_simcat.sh: Changed imports and conda stuff for
+                                           new cluster
+  * scripts/add_single_los_rsd.py: Don't use usual RSD function, instead
+       define our own for a single LOS and fixed redshift
+  * simcat/generate_catalogues.py: Fixed bug that didn't apply mask to number
+      density array
+  * tests/test_redshift_space.py: Test actual number of z bins used in spline,
+                                  not one specified in test
+  * scripts/submit_lognormal_to_simcat.sh: Minor unimportant changes
+
 2019-04-09 Daniel Farrow
 
   * simcat/generate_catalogues.py: replaced IFU size with cube size. New deal

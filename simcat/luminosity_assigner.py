@@ -371,8 +371,8 @@ class LuminosityAssigner(LuminosityFunction):
 
         ratios = ntargets/nsim # fraction to keep
 
-        #table_ratios = Table([zs, ratios])
-        #table_ratios.write("test_ratios.fits")
+        #table_ratios = Table([zs, ntargets, nsim, ratios], names=["zs", "ntargets", "nsim", "ratios"])
+        #table_ratios.write("test_ratios_alln2.fits")
 
         if any(ratios > 1.01):
 

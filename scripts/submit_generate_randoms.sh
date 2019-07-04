@@ -18,11 +18,12 @@
 module purge
 module load intel
 module load jdk
-source activate py2.7
+. /afs/ipp/.cs/anaconda/amd64_generic/3/5.3.0/etc/profile.d/conda.sh
+conda activate /data/hetdex/u/dfarrow/conda-envs/py3
 
 #Hack to run off cluster
-#SGE_TASK_ID=1
-#SGE_TASK_STEPSIZE=1
+SGE_TASK_ID=666
+SGE_TASK_STEPSIZE=666
 
 # Config
 line=lae
@@ -68,7 +69,7 @@ do
    stilts tpipe in=tmp_${i}_nohead.txt out=tmp_${i}_nohead.fits ifmt=ascii ofmt=fits
 
    # Create randoms! 
-   python ~/hetdex/code/simulate_catalogue/simcat/prepare_random_cats.py --fits --add-ew tmp_${i}_nohead.fits ${config_fn} $outputcatdir/${line}_randoms_${i}_ 
+   hetdex_mock_catalogue --fits --add-ew tmp_${i}_nohead.fits ${config_fn} $outputcatdir/${line}_randoms_${i}.fits
 
 done
 
