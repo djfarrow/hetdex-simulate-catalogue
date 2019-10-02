@@ -406,7 +406,7 @@ def generate_catalogue(args = None):
     print("Cutting redshift range")
     sel = (table["z"] > zlow) & (table["z"] < zhigh)
     table = table[sel]
-    ndens = ndens[sel]
+
 
     if len(table) == 0: 
         raise Exception("No objects survived the redshift cut!")
@@ -418,6 +418,10 @@ def generate_catalogue(args = None):
         sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, mangle_bin, tmpname=opts.fname + ".txt")
         table = table[sel2]
         table["SHOT_NAME"] = polyids
+
+    # Ndens only array for lognorm mode
+    if opts.mode == "lognorm":
+        ndens = ndens[sel]
         ndens = ndens[sel2]
 
     print("Generating luminosities and fluxes")
@@ -436,24 +440,32 @@ def generate_catalogue(args = None):
 
     print("Adding noise to the main emission line!")
 
-    if config.has_option('General', 'flux_recalib'):
-        recalib_fn = config.get('General', 'flux_recalib')
+    if config.has_option('General', 'flux_recalib_fn'):
+        recalib_fn = config.get('General', 'flux_recalib_fn')
     else:
         recalib_fn = None
 
+    if config.has_option('General', 'flux_recalib_constant'):
+        recalib_constant = config.getfloat('General', 'flux_recalib_constant')
+    else:
+        recalib_constant = 1.0
+
+
     # Define model of completeness
+    nsigma = config.getfloat('General', 'nsigma')
     if opts.mode != "sencubes":
         completeness = SNRCUTCompleteness(config.get('Simulation', 'flux_limits'), 
-                                          5.0, config.getfloat("wavelengths", "LAE"))
+                                          nsigma, config.getfloat("wavelengths", "LAE"))
     else:
-        completeness = SensitivityHDF5Completeness(opts.fname, 6.0, recalib_fn=recalib_fn) 
+        completeness = SensitivityHDF5Completeness(opts.fname, nsigma, recalib_constant=recalib_constant, recalib_fn=recalib_fn) 
 
     table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det = completeness.mock_detection_run(table["ra"], table["dec"],
                                                                                         lambda_lae*(1.0 + table["z"]), 
                                                                                         table["flux_extincted"])  
     
-    # Cut to detected sources
+    # Cut to detected sources - without this super slow!!!
     table = table[det]
+    #table["detected"] = det
   
     # Correct for extinction
     table["FLUX_OBS"] = table["FLUX_OBS_EXT"]/table["EXTINCTION"]

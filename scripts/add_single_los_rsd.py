@@ -75,6 +75,11 @@ if max_ratio < 0.98 or max_ratio > 1.02:
 
 # Fixed redshift for HETDEX cubes
 zz = 2.5 
+#zz=0.31
+#zz = 1.0
+
+print("Using redshift {:f} for the RSD".format(zz))
+
 
 #zz_rs = return_rsd_z(table["xcart"], zeros(len(table)), zeros(len(table)),
 

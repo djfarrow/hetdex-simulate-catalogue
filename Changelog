@@ -1,3 +1,15 @@
+02-10-2019 Daniel Farrow
+
+ * scripts/submit_generate_randoms.sh: Update to the new code version. Change
+                                       tmp folder name
+ * scripts/add_single_los_rsd.py: Output the redshift used in the calculation
+ * simcat/generate_catalogues.py: Add option for constant or file based
+                                  wavelength dependent flux recalibration. 
+				  Only apply mask for lognormal mocks
+ * simcat/observational_effects.py: Pass recalibration info to sensitivity
+                                    cube class
+ * simcat/prepare_random_cats.py: Removed two blank lines
+
 04-07-2019 Daniel Farrow
 
   * scripts/submit_generate_randoms.sh: Support for new conda stuff
