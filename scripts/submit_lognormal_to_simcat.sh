@@ -6,18 +6,21 @@
 # h_vmen should be 30G for normal cats
 
 
-#$ -N lae_cats
+#$ -N oii_cats
 #$ -S /bin/bash
 #$ -P hetdex
 # Was 12 Hr, 1Hr for cubes
-#$ -l h_rt=1:00:00 
+#$ -l h_rt=8:00:00 
 #$ -cwd
-#$ -t 1-150:10
-#$ -l h_vmem=30g
-# 12 hours limit in groups of 10
+#$ -t 1-100:5
+#$ -l h_vmem=60g
+## 12 hours limit in groups of 10
+## 40GB was use of memory for OII catalogues, I used 60GB for LAE. 
+## 30 min per OII cat
 
 . /afs/ipp/.cs/anaconda/amd64_generic/3/5.3.0/etc/profile.d/conda.sh
 CFITSIO=/afs/ipp-garching.mpg.de/home/d/dfarrow/cfitsio
+CCFITS=/afs/ipp-garching.mpg.de/home/d/dfarrow/CCfits
 
 # load modules and Python 
 module purge
@@ -31,20 +34,21 @@ module load jdk
 export LD_LIBRARY_PATH=$GSL_HOME/lib/:$LD_LIBRARY_PATH
 export LD_LIBRARY_PATH=$GCC_HOME/lib64/:$LD_LIBRARY_PATH
 export LD_LIBRARY_PATH=$CFITSIO/lib/:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=$CCFITS/lib/:$LD_LIBRARY_PATH
 conda activate /data/hetdex/u/dfarrow/conda-envs/py3
 
 # hack to run off cluster
 #SGE_TASK_ID=7777
 #SGE_TASK_STEPSIZE=1
 
-line=lae
+line=oii
 lognormal_code_dir=/afs/ipp-garching.mpg.de/home/d/dfarrow/hetdex/code/lognormal_galaxies
 processing_code=hetdex_mock_catalogue
 
-outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v6_cubes
+outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v6
 outputcatdir=$outputbase/cats
 
-outputdir=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/temp/task_${SGE_TASK_ID}_${line}/
+outputdir=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/temp/task_cat_${SGE_TASK_ID}_${line}/
 mkdir $outputdir
 
 # Compute range of realisations to run
@@ -74,10 +78,10 @@ for index in $(seq ${startv} ${endv}); do
 
     echo "Generating catalogue "$catn" at "`date`  
  
-    # Find the seeds from the config files
+    # Find the seeds from the config files (remember to change `add_outputdir` line also)
     seed=`grep "seed" $outputbase/${line}_noout.ini | awk '{print $3}'`
 
-    # Define all the catalogue names
+    # Define all the catalogue names 
     root=`python -c "print('${line}_lognormal_rlz{:d}_seed{:d}'.format(${catn}, ${seed}))"`
     lognorm=$root".fits"
     process=$root"_processed.fits"
@@ -98,20 +102,23 @@ for index in $(seq ${startv} ${endv}); do
     cp $outputbase/rtoz.txt .
     python $lognormal_code_dir/run_lognormal_rlz.py ${line}.ini $catn $line
 
-    # Convert to catalogue 
+    # Convert to catalogue  (swap over for reruns)
     cd $outputdir/lognormal
+    #cd $outputcatdir
 
     # Just copy over for cubes
-    python ~/hetdex/code/simulate_catalogue/scripts/add_single_los_rsd.py $outputbase/common_configuration_stuff/lae_universe.cfg $lognorm "${outputcatdir}/cat_${index}.dat"
-    cp $outputdir/lognormal/$lognorm $outputcatdir
+    #python ~/hetdex/code/simulate_catalogue/scripts/add_single_los_rsd.py --lx 1500 $outputbase/common_configuration_stuff/lae_universe.cfg $lognorm "${outputcatdir}/cat_${index}.dat"
+
+    #python ~/hetdex/code/simulate_catalogue/scripts/add_single_los_rsd.py $outputbase/common_configuration_stuff/lae_universe.cfg $lognorm "${outputcatdir}/cat_${index}.dat"
+    #cp $outputdir/lognormal/$lognorm $outputcatdir
 
     #  Post process to add luminosities, SNR and EW 
-    # seed2=`generate_seed $seed $catn`
-    # processing_code --extended_output --seed $seed2 -- $outputbase/common_configuration_stuff/${line}_universe.cfg $lognorm $outputcatdir/$process    
+    seed2=`generate_seed $seed $catn`
+    $processing_code --extended_output --seed $seed2 -- $outputbase/common_configuration_stuff/${line}_universe.cfg $lognorm $outputcatdir/$process    
 
     # Remove duplicates (if mask has overlaps)
     #stilts tmatch1 in=$outputcatdir/$process out=$outputcatdir/$nodups matcher=exact values="ID" action=keep1
 
 done
 
-#rm -r $outputdir
+rm -r $outputdir

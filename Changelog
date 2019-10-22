@@ -1,3 +1,10 @@
+22-10-2019 Daniel Farrow
+
+    * simcat/generate_catalogues.py: New option to apply senisitivity 
+         cubes to the mock data
+    * scripts/submit_lognormal_to_simcat.sh: Added extra library to path.  
+         set up for OIIs
+
 02-10-2019 Daniel Farrow
 
  * scripts/submit_generate_randoms.sh: Update to the new code version. Change

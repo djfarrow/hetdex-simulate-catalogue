@@ -363,11 +363,12 @@ def generate_catalogue(args = None):
     parser.add_argument("fname", type=str, help="Input file name")
     parser.add_argument("outname", type=str, help="Output file name")
     parser.add_argument('--seed', default=None, help="Seed for RNG", type=int) #XXX doesn't seem to work properly?
-    parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", "ransack", "sencubes"], help="The type of input file")
+    parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", "ransack", "sencubes", "sencubes-lognorm"], help="The type of input file")
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
     parser.add_argument('--fracgals', type=float, help="Fraction of galaxies to use (i.e. randomly downsample) default=1.0 (i.e. all)", default=1.0)
     parser.add_argument('--skip_plae', action="store_true", help="Don't add P(LAE) to catalogue")
+    parser.add_argument('--hdf5compl', type=str, help="If in sencubes-lognorm mode use this to specify sensitivity cube")
     opts = parser.parse_args(args=args)
    
     # seed RNG
@@ -402,6 +403,9 @@ def generate_catalogue(args = None):
         nsrc, ndens = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, 20.0)
         print("Initially adding {:d} sources per IFU".format(nsrc))
         table = randoms_from_hdf_scubes(opts.fname, config, cosmo, nsrc)
+    elif opts.mode == "sencubes-lognorm":
+        table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, fracgals=opts.fracgals)
+        ndens = table["ndens"]
 
     print("Cutting redshift range")
     sel = (table["z"] > zlow) & (table["z"] < zhigh)
@@ -411,7 +415,7 @@ def generate_catalogue(args = None):
     if len(table) == 0: 
         raise Exception("No objects survived the redshift cut!")
 
-    if not opts.mode == "sencubes":
+    if not "sencubes" in opts.mode:
         print("Applying Mangle mask")
         mask_fname = config.get('Simulation', 'mask')
         mangle_bin = config.get('Paths', 'mangle_bin')
@@ -420,9 +424,10 @@ def generate_catalogue(args = None):
         table["SHOT_NAME"] = polyids
 
     # Ndens only array for lognorm mode
-    if opts.mode == "lognorm":
+    if "lognorm" in opts.mode:
         ndens = ndens[sel]
-        ndens = ndens[sel2]
+        if not "sencubes" in opts.mode:
+            ndens = ndens[sel2]
 
     print("Generating luminosities and fluxes")
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
@@ -438,7 +443,7 @@ def generate_catalogue(args = None):
                                                  -99.0, cosmo, lassigner,
                                                  lambda_ = lambda_, norm_dens = True) 
 
-    print("Adding noise to the main emission line!")
+    print("Adding noise to the main emission line and mocking detection!")
 
     if config.has_option('General', 'flux_recalib_fn'):
         recalib_fn = config.get('General', 'flux_recalib_fn')
@@ -453,11 +458,13 @@ def generate_catalogue(args = None):
 
     # Define model of completeness
     nsigma = config.getfloat('General', 'nsigma')
-    if opts.mode != "sencubes":
+    if not "sencubes" in opts.mode:
         completeness = SNRCUTCompleteness(config.get('Simulation', 'flux_limits'), 
                                           nsigma, config.getfloat("wavelengths", "LAE"))
-    else:
+    elif not "lognorm" in opts.mode:
         completeness = SensitivityHDF5Completeness(opts.fname, nsigma, recalib_constant=recalib_constant, recalib_fn=recalib_fn) 
+    else: 
+        completeness = SensitivityHDF5Completeness(opts.hdf5compl, nsigma, recalib_constant=recalib_constant, recalib_fn=recalib_fn) 
 
     table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det = completeness.mock_detection_run(table["ra"], table["dec"],
                                                                                         lambda_lae*(1.0 + table["z"]), 
