@@ -110,8 +110,8 @@ class SensitivityCubeCompleteness(Completeness):
         self.recalib_fn = recalib_fn
 
         if self.recalib_fn or (abs(1.0 - recalib_constant) > 1e-6):
-            print("Will apply flux reclibration to cubes!")
-            print(recalib_constant)
+            #print("Will apply flux reclibration to cubes!")
+            #print(recalib_constant)
             self.scube.apply_flux_recalibration(recalib_constant, 
                                                 flux_calib_correction_file=self.recalib_fn)
 

@@ -18,7 +18,10 @@ class NotEnoughOIIsException(Exception):
 parser = argparse.ArgumentParser(description="Combine OII and LAE catalogues in a specified ratio. Randomly downsample the OIIs")
 parser.add_argument("lae_cat_fn", type=str)
 parser.add_argument("oii_cat_fn", type=str)
-parser.add_argument("--lae_over_oii_ratio", default=1.674306, type=array)
+# v4 mocks
+#parser.add_argument("--lae_over_oii_ratio", default=1.674306, type=array)
+# v6 mocks - can't remember why so different!
+parser.add_argument("--lae_over_oii_ratio", default=1.357354289736, type=array)
 parser.add_argument("output_fn", type=str)
 opts = parser.parse_args()
 

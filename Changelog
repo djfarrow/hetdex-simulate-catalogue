@@ -1,3 +1,9 @@
+07-11-2019 Daniel Farrow
+
+  * scripts/combine_oii_lae_randoms.py: Change LAE/OII ratio default
+  * simcat/observational_effects.py: Comment out annoying output
+
+
 22-10-2019 Daniel Farrow
 
     * simcat/generate_catalogues.py: New option to apply senisitivity 
