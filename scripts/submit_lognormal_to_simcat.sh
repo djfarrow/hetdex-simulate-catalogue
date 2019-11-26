@@ -9,14 +9,18 @@
 #$ -N oii_cats
 #$ -S /bin/bash
 #$ -P hetdex
-# Was 12 Hr, 1Hr for cubes
-#$ -l h_rt=8:00:00 
+# Queues 8hr short, then 2 day standard (did 2 days before)
+#$ -l h_rt=7:00:00
 #$ -cwd
-#$ -t 1-100:5
-#$ -l h_vmem=60g
+#$ -t 100-200
+#$ -l h_vmem=40g
+#$ -l h_rss=62g
+#$ -l num_proc=4
+
 ## 12 hours limit in groups of 10
-## 40GB was use of memory for OII catalogues, I used 60GB for LAE. 
+## 60GB was use of memory for OII catalogues, I used 80GB for LAE. 40HB for bias strip hires
 ## 30 min per OII cat
+## hvmem includes swap usage
 
 . /afs/ipp/.cs/anaconda/amd64_generic/3/5.3.0/etc/profile.d/conda.sh
 CFITSIO=/afs/ipp-garching.mpg.de/home/d/dfarrow/cfitsio
@@ -41,12 +45,20 @@ conda activate /data/hetdex/u/dfarrow/conda-envs/py3
 #SGE_TASK_ID=7777
 #SGE_TASK_STEPSIZE=1
 
-line=oii
+# To enforce thread limit(ish)
+echo $OMP_NUM_THREADS
+export OMP_NUM_THREADS=4
+
+line=lae
 lognormal_code_dir=/afs/ipp-garching.mpg.de/home/d/dfarrow/hetdex/code/lognormal_galaxies
 processing_code=hetdex_mock_catalogue
 
 outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v6
 outputcatdir=$outputbase/cats
+
+
+#outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/lognormal_hdr1_biasstrip_hires
+#outputcatdir=$outputbase/cats
 
 outputdir=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/temp/task_cat_${SGE_TASK_ID}_${line}/
 mkdir $outputdir
@@ -88,8 +100,8 @@ for index in $(seq ${startv} ${endv}); do
     nodups=$root"_processed_nodups.fits"
 
     # If output exists, skip
-    #if [ -f $outputcatdir/$process ]; then
-    if [ -f ${outputcatdir}/cat_${index}.dat ]; then
+    if [ -f $outputcatdir/$process ]; then
+    #if [ -f ${outputcatdir}/cat_${index}.dat ]; then
        echo "File "$process" found! Skipping"
        continue
     fi
@@ -114,7 +126,7 @@ for index in $(seq ${startv} ${endv}); do
 
     #  Post process to add luminosities, SNR and EW 
     seed2=`generate_seed $seed $catn`
-    $processing_code --extended_output --seed $seed2 -- $outputbase/common_configuration_stuff/${line}_universe.cfg $lognorm $outputcatdir/$process    
+    $processing_code --extended_output --seed $seed2 -- $outputbase/common_configuration_stuff/${line}_universe.cfg $lognorm $outputcatdir/$process 
 
     # Remove duplicates (if mask has overlaps)
     #stilts tmatch1 in=$outputcatdir/$process out=$outputcatdir/$nodups matcher=exact values="ID" action=keep1
