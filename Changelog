@@ -1,5 +1,9 @@
 26-11-2019 Daniel Farrow
+
   * scripts/submit_lognormal_to_simcat.sh: Enforce some max threads limit 
+  * scripts/plot_plae_tests.py: Output ratios to a file
+  * scripts/plot_plae_tests_from_files.py: Plot ratios from file
+
 
 07-11-2019 Daniel Farrow
 

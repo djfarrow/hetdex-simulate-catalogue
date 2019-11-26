@@ -7,11 +7,17 @@ AUTHOR: Daniel Farrow (MPE)
 
 """
 
+import sys
 import argparse
+import matplotlib as mpl
+
+mpl.rcParams["xtick.labelsize"] = 14.0
+mpl.rcParams["ytick.labelsize"] = 14.0
+
 import matplotlib.pyplot as plt
 from numpy import histogram, linspace, sqrt, isfinite, isnan, pi, log10
 from astropy.table import Table
-from simcat.universe import wavelengths, get_cosmology
+#from simcat.universe import wavelengths, get_cosmology
 
 def read_danny_catalogue(fname):
     """
@@ -19,6 +25,9 @@ def read_danny_catalogue(fname):
     LAE redshifts and probabilities
     """
     table = Table.read(fname)
+
+    #table = table[table["EW_OBS"]]
+    #table = table[(table["z"] > 3.0) & (table["z"] < 3.5)]
 
     # XXX Cut down to the expected number of sources
     # in each catalogue
@@ -34,7 +43,7 @@ def read_danny_catalogue(fname):
 
 
     z = table["z"]
-    plae = table["PLAE"]
+    plae = table["PLAE_new"]
 
     try:
         plae_ew = table["PLAE_ew"]
@@ -46,18 +55,17 @@ def read_danny_catalogue(fname):
         plae_lines = None
 
     try:
-        prior = table["prior_lae"] 
+        pnew = table["PLAE_new"] 
     except KeyError as e:
-        prior = table["z"]
+        pnew = None
 
     try:
-        plae_leung = table["PLAE_new"]
+        plae_leung = table["PLAE_leung"]
     except KeyError as e:
         plae_leung = None
 
    
-
-    return z, plae, prior, plae_leung, plae_ew, plae_lum, plae_lines
+    return z, plae, pnew, plae_leung, plae_ew, plae_lum, plae_lines
 
 def read_leung_cat(fname):
     """
@@ -97,8 +105,9 @@ def compute_prob_ratios(plae_lae, plae_oii, bins):
 parser = argparse.ArgumentParser(description="Plot PLAE versus the fraction of sources that are LAEs")
 parser.add_argument('lae_catalogue', help="A catalogue containing confirmed LAE emitters")
 parser.add_argument('oii_catalogue', help="A catalogue containing confirmed OII emitters")
-parser.add_argument('--malmcorr', nargs=2, default=None)
+parser.add_argument('--plot', action="store_true", help="Make plots of the catalogue")
 parser.add_argument('--leung-cat', help="Andrew Leung style catalogue")
+parser.add_argument('--outfile', help="Output ratios to this file")
 opts = parser.parse_args()
 
 # define bins (don't go right up to 1.0 or 0.0 or causes issues)
@@ -107,21 +116,27 @@ bcens = 0.5*(bins[0:-1] + bins[1:])
 bsize = bins[1] - bins[0]
 
 print("Read in LAEs") 
-zlae_lae, plae_lae, priorlae_lae, plae_danny_leung_lae, plae_ew_lae, plae_lum_lae, plae_lines_lae = read_danny_catalogue(opts.lae_catalogue)
+zlae_lae, plae_lae, pnewlae_lae, plae_danny_leung_lae, plae_ew_lae, plae_lum_lae, plae_lines_lae = read_danny_catalogue(opts.lae_catalogue)
 print("Read in OIIs")
-zlae_oii, plae_oii, priorlae_oii, plae_danny_leung_oii, plae_ew_oii, plae_lum_oii, plae_lines_oii = read_danny_catalogue(opts.oii_catalogue)
+zlae_oii, plae_oii, pnewlae_oii, plae_danny_leung_oii, plae_ew_oii, plae_lum_oii, plae_lines_oii = read_danny_catalogue(opts.oii_catalogue)
 
 if opts.leung_cat:
     zlae_oii_leu, zlae_lae_leu, plae_oii_leu, plae_lae_leu = read_leung_cat(opts.leung_cat)
     ratio_leu = compute_prob_ratios(plae_lae_leu, plae_oii_leu, bins)
 
 ratio, phist_lae, phist_oii = compute_prob_ratios(plae_lae, plae_oii, bins)
-ratio_priors, prhist_lae, prhist_oii = compute_prob_ratios(priorlae_lae, priorlae_oii, bins)
+ratio_pnew, prhist_lae, prhist_oii = compute_prob_ratios(pnewlae_lae, pnewlae_oii, bins)
 
-#
+if opts.outfile != type(None):
+    table = Table([bcens, ratio, ratio_pnew, phist_lae, phist_oii], names=["bins", "ratios", "ratios_new", "hist_lae", "hist_oii"])
+    table.write(opts.outfile)
+
+if not opts.plot:
+    sys.exit(0)
+
 # Plot of posteriors
 #
-f, (ax1, ax2) = plt.subplots(2,1, sharex=True)
+f, (ax1, ax2) = plt.subplots(2,1, sharex=True, figsize=(8, 10))
 plt.sca(ax1)
 
 if opts.leung_cat:
@@ -132,7 +147,7 @@ if opts.leung_cat:
 #
 if type(plae_danny_leung_lae) != type(None) :
     ratio_danny_leung, phist_lae_leung, phist_oii_leung = compute_prob_ratios(plae_danny_leung_lae, plae_danny_leung_oii, bins)
-    plt.plot(bcens, ratio_danny_leung - bcens, 'k^', linestyle="-.", label="New P(LAE) cubes") #"Danny cat, Leung Prob")
+    plt.plot(bcens, ratio_danny_leung - bcens, 'k^', linestyle="-.", label="Leung et al (2017) P(LAE) - 50% EW range") #"Danny cat, Leung Prob")
 
 #
 # Test of individual combinations of information for P(LAE) plot
@@ -149,54 +164,26 @@ if type(plae_ew_lae) != type(None):
     plt.plot(bcens, ratio_lines - bcens, 'g', linestyle=":", label="P(LAE|DATA) L, z, lines")
 
 
-plt.plot(bcens, ratio - bcens, "r*", linestyle="--", label="P(LAE|DATA) full")
-
 table_shifts = Table([bcens, bcens - ratio], names=["PLAE", "PLAE_DEFICIT"])
-table_shifts.pprint()
-
-if opts.malmcorr:
-   zlae_lae_malm, plae_lae_malm, priorlae_lae_malm, plae_danny_leung_lae_malm = read_danny_catalogue(opts.malmcorr[0])
-   zlae_oii_malm, plae_oii_malm, priorlae_oii_malm, plae_danny_leung_oii_malm = read_danny_catalogue(opts.malmcorr[1])
-   ratio_malm = compute_prob_ratios(plae_lae_malm, plae_oii_malm, bins)
-   plt.plot(bcens, ratio_malm, "b.", linestyle="-", label="Danny Classification + Malm")
 
 
 #plt.plot([-0.1, 1.1], [-0.1, 1.1], 'k-')
+FS=15.0
 plt.axhline(0.0)
-plt.xlabel("$P(\mathrm{LAE}|\mathrm{DATA})$")
-plt.ylabel("$\mathrm{Fraction\ of\ LAEs} - P(\mathrm{LAE|DATA})$")
+plt.xlabel("$P(\mathrm{LAE}|\mathrm{DATA})$", fontsize=FS)
+plt.ylabel("$\mathrm{Fraction\ of\ LAEs} - P(\mathrm{LAE|DATA})$", fontsize=FS)
 plt.xlim(0.0, 1.0)
 #plt.ylim(-0.055, 0.022)
-plt.legend(loc='best', frameon=False)
+plt.legend(loc='best', frameon=False, prop={"size" : FS})
 
-#plt.figure(2)
-#plt.title("Danny Catalogue")
-#plt.plot(zlae_lae, plae_lae, 'r.', markersize=0.5)
-#plt.plot(zlae_oii, plae_oii, 'b.', markersize=0.5)
-#plt.xlabel("z assuming LAE")
-#plt.ylabel("P(LAE|DATA)")
-#plt.xlim(1.8, 3.6)
-
-#
-# Plot of priors
-#
-#plt.figure(3)
-#plt.plot(bcens, ratio_priors, 'r*', linestyle=":")
-#plt.plot([-0.1, 1.1], [-0.1, 1.1], 'k-')
-#plt.xlabel("LAE prior")
-#plt.ylabel("Fraction of LAEs")
-#plt.xlim(0.0, 1.0)
-#plt.ylim(0.0, 1.0)
-
-#
 # Plot of probabilities
 #
 plt.sca(ax2)
 plt.plot(bcens, log10(phist_lae/(sum(phist_lae)*bsize)), 'r-', label="LAEs")
 plt.plot(bcens, log10(phist_oii/(sum(phist_oii)*bsize)), 'b-', label="OIIs")
-plt.ylabel("$\mathrm{log}_{10}\,\mathrm{d}N/\mathrm{d}P(\mathrm{LAE|DATA})$")
-plt.xlabel("$P(LAE|DATA)$")
-plt.legend(frameon=False)
+plt.ylabel("$\mathrm{log}_{10}\,\mathrm{d}N/\mathrm{d}P(\mathrm{LAE|DATA})$", fontsize=FS)
+plt.xlabel("$P(LAE|DATA)$", fontsize=FS)
+plt.legend(frameon=False, prop={"size" : FS})
 plt.subplots_adjust(hspace=0.0)
 
 #
@@ -211,4 +198,6 @@ if opts.leung_cat:
     plt.ylabel("P(LAE|DATA)")
     plt.xlim(1.8, 3.6)
 
-plt.show()
+#plt.savefig("plae_ringberg_leung.png")
+#plt.savefig("plae_ringberg_both.png")
+#plt.show()
