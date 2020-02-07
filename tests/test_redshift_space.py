@@ -10,7 +10,7 @@ import pytest
 from numpy import linspace
 from numpy.random import uniform
 
-from simcat.redshift_space import produce_r_to_z_spline, generate_redshifts, return_rsd_z
+from simcat.redshift_space import produce_r_to_z_spline, generate_redshifts, return_rsd_z, return_lae_offset_z
 
 
 def test_produce_r_to_z_spline(cosmo):
@@ -39,6 +39,15 @@ def test_generate_redshifts(cosmo, zmin, zmax):
 
     assert all(zs < zmax)
     assert all(zs > zmin)
+
+
+def test_return_lae_offset_z(config):
+    n = 200
+    zs = uniform(1.9, 3.5, size=n)
+    zs = return_lae_offset_z(zs, config)
+
+    assert all(zs > 0.0)
+    assert all(zs < 5.0) 
 
 
 #@pytest.mark.parametrize(

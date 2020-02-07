@@ -1,3 +1,11 @@
+07-02-2019 Daniel Farrow
+  * simcat/generate_catalogues.py: Added new option for flux only 
+  * simcat/redshift_space.py : Add LyA velocity offsets
+  Tests for above:
+  * tests/data/universe.cfg
+  * tests/test_redshift_space.py
+
+
 26-11-2019 Daniel Farrow
 
   * scripts/submit_lognormal_to_simcat.sh: Enforce some max threads limit 

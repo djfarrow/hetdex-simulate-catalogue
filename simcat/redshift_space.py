@@ -5,7 +5,7 @@ AUTHOR: Daniel Farrow (MPE)
 
 """
 from numpy import sqrt, einsum, linspace, cbrt
-from numpy.random import uniform
+from numpy.random import uniform, normal
 from scipy.interpolate import interp1d
 import astropy.constants as const
 
@@ -73,6 +73,25 @@ def return_rsd_z(x, y, z, vx, vy, vz, zz):
 
     return zz_rs
 
+
+def return_lae_offset_z(zz, config):
+    """
+    Return a redshift with an offset
+    from the systemic redshift based
+    off of Marcello Crosta's Master's
+    thesis
+
+    """
+
+    mean_voffset = config.getfloat("LaeOffsets", "meanvoffset")
+    sigma = config.getfloat("LaeOffsets", "sigma")
+    vels = normal(size=len(zz), scale=sigma, loc=mean_voffset)
+    
+    zz_offset = zz + (1.0 + zz)*vels/(const.c.to('km/s').value) 
+
+    return zz_offset
+
+
 def add_observed_redshift(table, config, lambda_=1215.668):
 
     """
@@ -104,6 +123,10 @@ def add_observed_redshift(table, config, lambda_=1215.668):
     zz_rs = return_rsd_z(table['xcart'], table['ycart'], table['zcart'],
                          table['vx'], table['vy'], table['vz'], table['z'])
 
+    table['z_zspace_no_lae_off'] = zz_rs
+
+    zz_rs = return_lae_offset_z(zz_rs, config)
+
     # Realspace stuff
     table['z_realspace_true'] = table['z']
     table['z_realspace'] = (table['z'] + 1.0)*(lambda_/config.getfloat("wavelengths", "LAE")) - 1.0
@@ -112,5 +135,9 @@ def add_observed_redshift(table, config, lambda_=1215.668):
     table['z_redshift_space_true'] = zz_rs
     table['zoii'] = (zz_rs + 1.0)*(lambda_/config.getfloat("wavelengths", "OII")) - 1.0
     table['z'] = (zz_rs + 1.0)*(lambda_/config.getfloat("wavelengths", "LAE")) - 1.0
+
+
+
+
 
 

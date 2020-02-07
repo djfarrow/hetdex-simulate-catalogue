@@ -363,6 +363,7 @@ def generate_catalogue(args = None):
     parser.add_argument("fname", type=str, help="Input file name")
     parser.add_argument("outname", type=str, help="Output file name")
     parser.add_argument('--seed', default=None, help="Seed for RNG", type=int) #XXX doesn't seem to work properly?
+    parser.add_argument('--lae-lines-only', action="store_true", help="Only produce the LyA line catalogue, not EW, P(LAE) etc.")
     parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", "ransack", "sencubes", "sencubes-lognorm"], help="The type of input file")
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
@@ -478,36 +479,37 @@ def generate_catalogue(args = None):
     table["FLUX_OBS"] = table["FLUX_OBS_EXT"]/table["EXTINCTION"]
     table["FLUX_ERR"] = table["FLUX_ERR_EXT"]/table["EXTINCTION"]
 
+    
+    if not opts.lae_lines_only:
+        print("Adding EW and other emission lines!")
+        table, addl_emission_lines = add_continuum_ew_and_els(config, table, table["flux"], array(table["z_realspace_true"]), 
+                                                              ew, c_gen, nsubs=60)
+    
+        print("Adding noise to EW and other emission lines!")
+        table = add_noisy_ew_and_el_estimate(table, config, table["ra"], table["dec"], table["flux"], table["FLUX_OBS"], lambda_lae*(1.0 + table["z"]),
+                                             table["EW_TRUE"], table["g_fnu"], table["r_fnu"], table["z_fnu"], im_survey,
+                                             completeness, addl_el_names, addl_emission_lines)
 
-    print("Adding EW and other emission lines!")
-    table, addl_emission_lines = add_continuum_ew_and_els(config, table, table["flux"], array(table["z_realspace_true"]), 
-                                                          ew, c_gen, nsubs=60)
 
-    print("Adding noise to EW and other emission lines!")
-    table = add_noisy_ew_and_el_estimate(table, config, table["ra"], table["dec"], table["flux"], table["FLUX_OBS"], lambda_lae*(1.0 + table["z"]),
-                                         table["EW_TRUE"], table["g_fnu"], table["r_fnu"], table["z_fnu"], im_survey,
-                                         completeness, addl_el_names, addl_emission_lines)
+        # Add P_LAE to catalogue 
+        print("Carrying out Bayesian classification")
 
-
-    # Add P_LAE to catalogue 
-    print("Carrying out Bayesian classification")
-
-    if type(addl_el_names) != type(None):
-        addl_fluxes = array([table[x] for x in addl_el_names])
-        addl_fluxes_error = array([table[x + "_ERROR"] for x in addl_el_names])
-    else:
-        addl_fluxes = None
-        addl_fluxes_error = None
-
-    if not opts.skip_plae:
-        if opts.extended_output:
-            table["PLAE"], table["PLAE_lum"], table["PLAE_ew"], table["PLAE_lines"]  = source_prob(config, table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["FLUX_ERR"], 
-                                                                                                   table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
-                                                                                                   addl_fluxes_error, addl_el_names, "", extended_output=True)
+        if type(addl_el_names) != type(None):
+            addl_fluxes = array([table[x] for x in addl_el_names])
+            addl_fluxes_error = array([table[x + "_ERROR"] for x in addl_el_names])
         else:
-            table["PLAE"] = source_prob(config, table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["FLUX_ERR"],
-                                        table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
-                                        addl_fluxes_error, addl_el_names, "", extended_output=False)
+            addl_fluxes = None
+            addl_fluxes_error = None
+
+        if not opts.skip_plae:
+            if opts.extended_output:
+                table["PLAE"], table["PLAE_lum"], table["PLAE_ew"], table["PLAE_lines"]  = source_prob(config, table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["FLUX_ERR"], 
+                                                                                                       table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
+                                                                                                       addl_fluxes_error, addl_el_names, "", extended_output=True)
+            else:
+                table["PLAE"] = source_prob(config, table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["FLUX_ERR"],
+                                            table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
+                                            addl_fluxes_error, addl_el_names, "", extended_output=False)
     
     table.write(opts.outname)
 
