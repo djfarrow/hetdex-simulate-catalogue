@@ -1,3 +1,7 @@
+10-02-2019: Daniel Farrow
+  * scripts/generate_n_v_r_file.py: Updated to use new LF and EW API
+  * scripts/predict_nsrc.py: Code to test normalisation of catalogues
+
 07-02-2019 Daniel Farrow
   * simcat/generate_catalogues.py: Added new option for flux only 
   * simcat/redshift_space.py : Add LyA velocity offsets
