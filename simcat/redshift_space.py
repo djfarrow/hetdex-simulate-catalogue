@@ -123,9 +123,10 @@ def add_observed_redshift(table, config, lambda_=1215.668):
     zz_rs = return_rsd_z(table['xcart'], table['ycart'], table['zcart'],
                          table['vx'], table['vy'], table['vz'], table['z'])
 
-    table['z_zspace_no_lae_off'] = zz_rs
-
-    zz_rs = return_lae_offset_z(zz_rs, config)
+    # apply RT offsets to LAE line
+    if config.has_section('LAEOffsets'):
+        table['z_zspace_no_lae_off'] = zz_rs
+        zz_rs = return_lae_offset_z(zz_rs, config)
 
     # Realspace stuff
     table['z_realspace_true'] = table['z']

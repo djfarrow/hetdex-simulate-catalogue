@@ -6,12 +6,12 @@
 #
 #  22 minutes per run with 7GB of vmen
 
-#$ -N randoms_spring_oii
+#$ -N randoms_fall_oii
 #$ -S /bin/bash
 #$ -P hetdex
-#$ -l h_rt=2:00:00 
+#$ -l h_rt=6:00:00 
 #$ -cwd
-#$ -t 1-10:1
+#$ -t 1-12:1
 #$ -l h_vmem=12g
 
 # load modules and Python 
@@ -25,39 +25,62 @@ conda activate /data/hetdex/u/dfarrow/conda-envs/py3
 #SGE_TASK_ID=$1
 #SGE_TASK_STEPSIZE=3
 
-# Config
-line=oii
-SEED_BASE=123 # For OIIs
-#SEED_BASE=456 # For LAES
-mask=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/mask_v9/mask_full_fplane_psbu.ply
-outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v6
+# Config (always lower case!)
+line=lae
+field=fall
+#mask=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/mask_v9/mask_full_fplane_psbu.ply
+mask=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v7/regSHOT_Fall_all-unified-uniweighted_repix.ply
+outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v7
+
+if [ "$field" = "fall" ]; then
+   echo "Fall field randoms!"
+   if [ "$line" = "lae" ]; then
+       echo "LAEs"
+       NRANDS=10000000
+       SEED_BASE=456
+   elif [ "$line" = "oii" ]; then
+       echo "OIIs"
+       NRANDS=2500000
+       SEED_BASE=123 
+   else
+      echo "Line not recognized!"
+      exit 1
+   fi
+elif [ "$field" = "spring"]; then
+   echo "Spring field randoms!"
+   if [ "$line" = "lae" ]; then
+       echo "LAEs!"
+       NRANDS=17000000
+       SEED_BASE=956
+   elif [ "$line" = "oii" ]; then
+       echo "OIIs!"
+       NRANDS=4000000
+       SEED_BASE=623 
+   else
+      echo "Line not recognized!"
+      exit 1
+   fi
+else
+   echo "Field not recognized"
+   exit
+fi
+
 
 # This shouldn't need to change
 MANGLE="/afs/ipp-garching.mpg.de/home/d/dfarrow/mangle2.2/bin"
-TMPDIR=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/temp/task_random_${SGE_TASK_ID}_${line}/
-#TMPDIR=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/temp/task_${SGE_TASK_ID}_${line}/
-outputcatdir=$outputbase/randoms
+TMPDIR=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/temp/task_random_${SGE_TASK_ID}_${line}_${field}/
+outputcatdir=$outputbase/randoms_${field}
 config_fn=$outputbase/common_configuration_stuff/${line}_universe.cfg
 mkdir -p $outputcatdir
 mkdir -p $TMPDIR
 cd $TMPDIR
 
-# These values set for the V5 LFs to give same number as real sources
-if [ "$line" = "lae" ]; then
-    NRANDS=17000000
-elif [ "$line" = "oii" ]; then
-    NRANDS=4000000
-else
-   echo "Line not recognized!"
-   exit 1
-fi
-
 # Compute range of realisations to run
 startv=`expr ${SGE_TASK_ID}`
 endv=`expr ${SGE_TASK_ID} + ${SGE_TASK_STEPSIZE} - 1`
 
-startv=$1
-endv=$2
+#startv=$1
+#endv=$2
 
 for i in $(seq ${startv} ${endv})
 do
@@ -72,11 +95,10 @@ do
    # Convert to FITs
    stilts tpipe in=tmp_${i}_nohead.txt out=tmp_${i}_nohead.fits ifmt=ascii ofmt=fits
 
-   # Create randoms! 
-   hetdex_mock_catalogue --mode ransack --extended_output  ${config_fn} tmp_${i}_nohead.fits $outputcatdir/${line}_randoms_${i}.fits
+   # Add redshifts etc. Seeds only unique if you run less 67 runs 
+   seed=`expr ${seed} + 100` 
+   hetdex_mock_catalogue --seed ${seed} --mode ransack --extended_output  ${config_fn} tmp_${i}_nohead.fits $outputcatdir/${line}_randoms_${i}.fits
 
 done
 
-#rm $TMPDIR
-
-
+rm $TMPDIR

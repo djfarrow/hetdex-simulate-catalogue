@@ -171,7 +171,10 @@ class ContinuumGenerator(object):
         self.gauss_sigma  = FWHM/(2.0*sqrt(2.0*log(2.0))) # FWHM to sigma conversion
         self.gauss_norm = 1.0/(self.gauss_sigma*sqrt(2.0*pi))
 
-        seed(seed=seed_)
+        # Only seed if passed (so it keeps the old random
+        # state if it was set elsewhere)
+        if seed_:
+            seed(seed=seed_)
 
 
     def _generate_fluxes_worker(self, bands, elflux, ew, lambda_el, zs, wl_bin_size=10.0, 

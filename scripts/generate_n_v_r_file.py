@@ -29,7 +29,7 @@ x_oii = np.append(x_oii, x_oii_end)
 n_oii = np.append(n_oii, n_oii[-1])
 
 # add 10% extra to be safe
-#np.savetxt('oii_ndens_flim_6e-18_ciarevol.txt', np.transpose([x_oii, 1.1*np.array(n_oii)]))
+np.savetxt('oii_ndens_flim_4e-18_ciarevol.txt', np.transpose([x_oii, 1.1*np.array(n_oii)]))
 
 
 ew_lae = EquivalentWidthAssigner.from_config(cfg, "LAE_EW") 
@@ -46,7 +46,7 @@ x_lae = np.insert(x_lae, 0, x_lae_start)
 n_lae = np.append(n_lae, n_lae[0])
 
 # add 10% extra to be safe
-#np.savetxt('lae_ndens_flim_3e-18_ewcorr_lae_gr17.txt', np.transpose([x_lae, 1.1*np.array(n_lae)]))
+np.savetxt('lae_ndens_flim_6e-18_ewcorr_lae_gr17.txt', np.transpose([x_lae, 1.1*np.array(n_lae)]))
 
 #np.savetxt('lae_ndens_flim_6e-18_noew_lae_cia_noev.txt', np.transpose([x_lae, 1.1*np.array(n_lae)]))
 

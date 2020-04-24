@@ -1,3 +1,21 @@
+24-04-2019 Daniel Farrow
+
+ * scripts/add_single_los_rsd.py: read median redshift from config
+ * scripts/combine_oii_lae_randoms.py: Add downsampling option. Read OII/LAE 
+                                       as required argument
+ * scripts/generate_n_v_r_file.py: Set correct n-density file
+ * scripts/submit_generate_randoms.sh: Add "field" option
+ * scripts/submit_lognormal_to_simcat.sh: Add "field" option
+ * simcat/continuum_gen.py: Fixed issue with random seed being 
+                            incorrectly set
+ * simcat/generate_catalogues.py: Add an "nsrc only" mode. Change the size
+                           over which sources in an IFU generated
+ * simcat/luminosity_assigner.py: Set random seed correctly (as above)
+ * simcat/observational_effects.py: Output completeness values to catalogue.
+                                    Added draft of SNR modification based off
+				    of fitradecsp tests
+ * simcat/redshift_space.py: Include RT offset option
+
 10-02-2019: Daniel Farrow
   * scripts/generate_n_v_r_file.py: Updated to use new LF and EW API
   * scripts/predict_nsrc.py: Code to test normalisation of catalogues

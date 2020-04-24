@@ -75,8 +75,10 @@ class LuminosityAssigner(LuminosityFunction):
         self.zbins = arange(zmin, zmax, zbinsize)
         self.zbin_cens = 0.5*(self.zbins[:-1] + self.zbins[1:])
  
-        # Seed the random number generator (set to None if key not present)
-        rand.seed(seed=kwargs.get('rseed'))
+        # Seed the random number generator, only if asked to
+        # otherwise keep previous random state
+        if kwargs.get('rseed'):
+            rand.seed(seed=kwargs.get('rseed'))
 
         # precompute densities for a range of redshifts, use for 
         # setting the correct number density when assigning luminosities

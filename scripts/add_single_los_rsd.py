@@ -74,9 +74,7 @@ if max_ratio < 0.98 or max_ratio > 1.02:
 #z = 1.0
 
 # Fixed redshift for HETDEX cubes
-zz = 2.5 
-#zz=0.31
-#zz = 1.0
+zz=config.getfloat("General", "zmed")
 
 print("Using redshift {:f} for the RSD".format(zz))
 

@@ -10,7 +10,7 @@ AUTHOR: Daniel Farrow
 
 """
 
-from numpy import multiply, array, arange, linspace
+from numpy import multiply, array, arange, linspace, unique
 from numpy.ma import asarray
 import numpy.random as nr
 import argparse
@@ -57,6 +57,7 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
     nsrc : int
         number of sources per IFU
     """
+    # XXX Update cube size when it changes
     # Fraction of sky in a cube (assuming 70x70 arcsec size and small angles)
     cube_size = 70
     skyfrac_ifu = cube_size*cube_size/(3600.0*3600.0*41252.96124941928) 
@@ -111,7 +112,6 @@ def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
     ifuslots = []
     xs = []
     ys = []
-
     
     for ifuslot, scube in hdfcont.itercubes():
 
@@ -120,10 +120,11 @@ def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
         nsrc_ifu = nr.poisson(nsrc)
 
         # Generate randoms in pixel space then transform
-        xsize = scube.f50vals.shape[2] 
-        ysize = scube.f50vals.shape[1]
-        x = nr.uniform(0, xsize, size=nsrc_ifu)
-        y = nr.uniform(0, ysize, size=nsrc_ifu)
+        xsize = scube.sigmas.shape[2] 
+        ysize = scube.sigmas.shape[1]
+
+        x = nr.uniform(0, xsize - 1, size=nsrc_ifu)
+        y = nr.uniform(0, ysize - 1, size=nsrc_ifu)
         z = [500]*nsrc_ifu
         ra, dec, lambda_ = scube.wcs.all_pix2world(x, y, z, 0)
    
@@ -364,6 +365,8 @@ def generate_catalogue(args = None):
     parser.add_argument("outname", type=str, help="Output file name")
     parser.add_argument('--seed', default=None, help="Seed for RNG", type=int) #XXX doesn't seem to work properly?
     parser.add_argument('--lae-lines-only', action="store_true", help="Only produce the LyA line catalogue, not EW, P(LAE) etc.")
+    parser.add_argument('--nsrc-only', action="store_true", help="Only produce the number of sources per IFU, not the catalogues")
+    parser.add_argument('--mult', default=20.0, type=float, help="How many more randoms than data? (default: 20.0)")
     parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", "ransack", "sencubes", "sencubes-lognorm"], help="The type of input file")
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
@@ -400,8 +403,9 @@ def generate_catalogue(args = None):
         ndens = table["ndens"]
     elif opts.mode == "ransack":
         table = read_ransack_file(opts.fname, config, cosmo)
+        ndens = -99
     elif opts.mode == "sencubes":
-        nsrc, ndens = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, 20.0)
+        nsrc, ndens = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, opts.mult)
         print("Initially adding {:d} sources per IFU".format(nsrc))
         table = randoms_from_hdf_scubes(opts.fname, config, cosmo, nsrc)
     elif opts.mode == "sencubes-lognorm":
@@ -457,7 +461,7 @@ def generate_catalogue(args = None):
         recalib_constant = 1.0
 
 
-    # Define model of completeness
+    # define model of completeness
     nsigma = config.getfloat('General', 'nsigma')
     if not "sencubes" in opts.mode:
         completeness = SNRCUTCompleteness(config.get('Simulation', 'flux_limits'), 
@@ -467,13 +471,30 @@ def generate_catalogue(args = None):
     else: 
         completeness = SensitivityHDF5Completeness(opts.hdf5compl, nsigma, recalib_constant=recalib_constant, recalib_fn=recalib_fn) 
 
-    table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det = completeness.mock_detection_run(table["ra"], table["dec"],
-                                                                                        lambda_lae*(1.0 + table["z"]), 
-                                                                                        table["flux_extincted"])  
+    table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det, table["FRACDET"], table["ifuslot"], ifuslots_all = completeness.mock_detection_run(table["ra"], table["dec"],
+                                                                                                                            lambda_lae*(1.0 + table["z"]), 
+                                                                                                                            table["flux_extincted"])  
     
     # Cut to detected sources - without this super slow!!!
     table = table[det]
     #table["detected"] = det
+
+    # Just output detected number 
+    if opts.nsrc_only:
+       
+        if not "sencubes" in opts.mode or "lognorm" in opts.mode:
+            print("WARNING: NSRC mode only tested for randoms!")
+
+        with open(opts.outname, "w") as fp:
+            for slot in ifuslots_all:
+                n = len(table[table["ifuslot"] == slot])
+                if "sencubes" in opts.mode and not "lognorm" in opts.mode:
+                    n /= opts.mult
+                fp.write("{:s} {:f}\n".format(slot.strip("ifuslot_"), n))
+
+        return        
+ 
+
   
     # Correct for extinction
     table["FLUX_OBS"] = table["FLUX_OBS_EXT"]/table["EXTINCTION"]

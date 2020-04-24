@@ -13,10 +13,24 @@ from numpy import any as nany
 
 from scipy.interpolate import interp1d
 import numpy.random as nr
+from scipy.special import erf
 from astropy.table import Table
 from astropy import constants as const
 
 from hetdex_api.flux_limits.hdf5_sensitivity_cubes import SensitivityCubeHDF5Container
+
+SQRT2 = sqrt(2.0)
+
+
+def gaussian_det_frac(snr, snr_cut):
+    """
+    Multiply by 0.5 as erf give probability at both ends
+    Divide by sqrt so variance = 1/2 as needed by err func
+    1 - 0.5*(1 - erf)
+    """ 
+
+    return 0.5*erf((snr - snr_cut)/SQRT2) + 0.5
+
 
 class Completeness(ABC):
     """
@@ -53,7 +67,9 @@ class Completeness(ABC):
         det : array
             array of booleans
             indicating detected : True/False        
- 
+        compl : array
+            array of float that gives the
+            true completeness of the source
         """
         pass 
 
@@ -129,9 +145,8 @@ class SensitivityCubeCompleteness(Completeness):
             coordinates
         """
  
-        limits = self.scube.get_f50(ra, dec, wavelengths)
-        std = limits/self.nsigma
-        std[limits > 998.] = -99
+        std = self.scube.get_f50(ra, dec, wavelengths, 1.0)
+        std[std > 998.] = -99
 
         return std
    
@@ -143,6 +158,10 @@ class SensitivityCubeCompleteness(Completeness):
         the noise or nanything, i.e. the noise added to 
         the sources isn't used to compute the fraction 
         detected
+
+        XXX doesn't return the IFUSLOT, unlike
+        the HDF5SensitivityCube method of the same name, be nice
+        to think of an elegant solution to that
 
         Returns
         ------
@@ -159,11 +178,19 @@ class SensitivityCubeCompleteness(Completeness):
  
         """
         flux_noisey, std = self.add_noise_to_emission_lines(ra, dec, wavelength, fluxes) 
-        #snr = flux_noisey/std
-        compl = self.scube.return_completeness(fluxes, ra, dec, wavelength)
+
+        # XX HARDCODED!!!
+        # XXX a bit of a hack but change this here so that 
+        self.scube.conversion_poly = [1.53443956, 0.70424829]
+        compl = self.scube.return_completeness(fluxes, ra, dec, wavelength, self.nsigma)
+        #compl = self.scube.return_completeness_hdr1(fluxes, ra, dec, wavelength)
+
+        #print(fluxes, compl)
+
         det = compl > nr.uniform(0.0000001, 0.9999999, size=len(ra)) 
 
-        return flux_noisey, std, det
+
+        return flux_noisey, std, det, compl
 
 
 
@@ -223,8 +250,8 @@ class SensitivityHDF5Completeness(Completeness):
 
         for ifuslot, scube in self.hdfcont.itercubes():
 
-            xsize = scube.f50vals.shape[2]
-            ysize = scube.f50vals.shape[1]
+            xsize = scube.sigmas.shape[2]
+            ysize = scube.sigmas.shape[1]
             ix, iy, iz = scube.wcs.all_world2pix(ra, dec, 4000.0, 0)
             ifuslots[(ix < xsize) & (iy < ysize) & (ix > 0) & (iy > 0)] = ifuslot
 
@@ -342,6 +369,7 @@ class SensitivityHDF5Completeness(Completeness):
         """
 
         std = array(-99.0*ones(len(ra)))
+        compl = array(-99.0*ones(len(ra)))
         flux_noisey = array(-99.0*ones(len(ra)))
         det = array([False]*len(ra))
 
@@ -349,19 +377,23 @@ class SensitivityHDF5Completeness(Completeness):
         dec = array(dec)
         wavelength = array(wavelength)
         fluxes = array(fluxes)
+        ifuslots_all = []
 
         if type(ifuslots) == type(None):
             ifuslots = self.compute_ifuslots(ra, dec)
  
         for ifuslot, scube in self.hdfcont.itercubes():
-            sel = (ifuslots == ifuslot) 
+            # Even count empty IFUs
+            ifuslots_all.append(ifuslot)
+            sel = (ifuslots == ifuslot)
+
             sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_fn=self.recalib_fn, 
                                                  recalib_constant=self.recalib_constant)
 
             if nany(sel):
-                flux_noisey[sel], std[sel], det[sel] = sccube.mock_detection_run(ra[sel], dec[sel], wavelength[sel], fluxes[sel])
+                flux_noisey[sel], std[sel], det[sel], compl[sel] = sccube.mock_detection_run(ra[sel], dec[sel], wavelength[sel], fluxes[sel])
 
-        return flux_noisey, std, det
+        return flux_noisey, std, det, compl, ifuslots, ifuslots_all
 
 
 class SNRCUTCompleteness(Completeness):
@@ -440,8 +472,11 @@ class SNRCUTCompleteness(Completeness):
         flux_noisey, std = self.add_noise_to_emission_lines(ra, dec, wavelength, fluxes) 
         snr = flux_noisey/std
         det = (snr >= self.nsigma)
+        # XXX not tested!
+        compl = gaussian_det_frac(snr, self.nsigma) 
+        ifuslots = ["unknown"]*len(snr)
 
-        return flux_noisey, std, det
+        return flux_noisey, std, det, compl, ifuslots, ifuslots
 
 
 
