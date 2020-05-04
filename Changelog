@@ -1,3 +1,7 @@
+04-05-2019 Daniel Farrow
+ * simcat/generate_catalogues.py: Add P(LAE)s expected for
+       paper
+
 24-04-2019 Daniel Farrow
 
  * scripts/add_single_los_rsd.py: read median redshift from config

@@ -524,16 +524,24 @@ def generate_catalogue(args = None):
 
         if not opts.skip_plae:
             if opts.extended_output:
-                table["PLAE"], table["PLAE_lum"], table["PLAE_ew"], table["PLAE_lines"]  = source_prob(config, table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["FLUX_ERR"], 
-                                                                                                       table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
-                                                                                                       addl_fluxes_error, addl_el_names, "", extended_output=True)
+
+                table["PLAE_noerr"], table["PLAE_lum_noerr"], table["PLAE_ew_noerr"], table["PLAE_lines_noerr"]  = \
+                    source_prob(config, table["ra"], table["dec"], table["z"], table["flux"], table["FLUX_ERR"], 
+                                table["EW_TRUE"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
+                                addl_fluxes_error, addl_el_names, "", extended_output=True, ignore_noise=True)
+
+                table["PLAE_ignore_errors"], table["PLAE_lum_ignore"], table["PLAE_ew_ignore"], table["PLAE_lines_ignore"]  = \
+                    source_prob(config, table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["FLUX_ERR"], 
+                                table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
+                                addl_fluxes_error, addl_el_names, "", extended_output=True, ignore_noise=True)
+
             else:
                 table["PLAE"] = source_prob(config, table["ra"], table["dec"], table["z"], table["FLUX_OBS"], table["FLUX_ERR"],
                                             table["EW_OBS"], table["EW_ERR"], [None]*len(table), None, addl_fluxes,
                                             addl_fluxes_error, addl_el_names, "", extended_output=False)
-    
+   
+
+ 
     table.write(opts.outname)
-
-
 
 
