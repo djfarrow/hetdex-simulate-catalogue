@@ -14,13 +14,15 @@ from numpy import (loadtxt, log10, arange, tile, multiply, divide, ones,
                    transpose, power, exp, array, sqrt, pi, log, sum, zeros, concatenate)
 from astropy import constants as const
 from astropy.table import Table
-from simcat.madau import mktaueff_array
+from simcat.madau import mktaueff_array, mktaueff
 
 class Filter(object):
     """
     Contains filter transmission
     curves and effective wavelengths
-    for astronomical filters
+    for astronomical filters. This
+    is no longer used, replace by 
+    speclite filters
 
     Parameters
     ----------
@@ -76,10 +78,11 @@ class Filter(object):
         table = Table.read(filter_file, format='ascii')
         wl = table["col1"]
         trans = table["col2"]
+
+        # old style or new style inputs
         if not self.filter_in_a:
             wl *= 10 # To convert from nm to Angstrom
-        trans /= 100.0 # To convert from percentage to fraction
-
+ 
         wl_cut = wl[trans > min_val]
         lmin = min(wl_cut)
         lmax = max(wl_cut)
@@ -128,11 +131,12 @@ class ContinuumGenerator(object):
     mean_r_z, std_r_z : float
         the mean and stddev of
         the rz colours of the emission
-        line
-    filter_r : simcat.continuum_gen:Filter 
+        line. These colours should
+        correspond to the filters below
+    filter_r : speclite:FilterResponse 
         a filter object for the r-band. Copied
         to filter dict under key 'r'
-    filter_z : simcat.continuum_gen:Filter
+    filter_z : speclite:FilterResponse
         a filter object for the z-band.
         Copied to filter dict under 'z'
     other_els : array (optional)
@@ -150,7 +154,8 @@ class ContinuumGenerator(object):
     Attributes
     ----------
     filter_dict : dictionary
-        dictionary of Filter objects. 
+        dictionary of speclite FilterResponse 
+        objects. 
 
 
     """
@@ -192,7 +197,7 @@ class ContinuumGenerator(object):
             emission line flux in erg/s/cm^2 (noise free)
         ew : float
             Equivalent width in Angstrom (noise free)
-        lambda_el : float
+        lambda_e : float
             observed wavelength of emission line
         return_spectra : bool (optional)
             if True return matrix of spectra and an array of the
@@ -215,21 +220,24 @@ class ContinuumGenerator(object):
         lambda_el = array(lambda_el)
         zs = array(zs)
 
+        rzcolours = normal(scale=self.std_r_z, loc=self.mean_r_z, size=len(ew))
+
+        # wavelength difference between z and r in log-space
+        log_wlz_over_wlzr = log10(self.filter_dict['z'].effective_wavelength/self.filter_dict['r'].effective_wavelength)
+        log_wlz_over_wlzr = log_wlz_over_wlzr.value
+
+        # Power law slopes from r - z colours (using lambda_eff is an approximation)
+        m = 0.4*rzcolours/log_wlz_over_wlzr
+
         # Continuum flux density at EL in per wavelength units
         f_el_lambda = elflux/ew    #[erg/s/cm^2/A]
 
         # Consider f_nu dnu = f_lambda dlambda [ergs/s/cm^2/Hz]
         f_el_nu = f_el_lambda * lambda_el * lambda_el / const.c.to('angstrom/s').value
 
-        # wavelength difference between z and r in log-space
-        log_wlz_over_wlzr = log10(self.filter_dict['z'].lambda_eff/self.filter_dict['r'].lambda_eff)
-
-        rzcolours = normal(scale=self.std_r_z, loc=self.mean_r_z, size=len(ew))
-
-        # Power law slopes from r - z colours (using lambda_eff is an approximation)
-        m = 0.4*rzcolours/log_wlz_over_wlzr
-
         # Compute intercept from slope and f_el_nu
+        # don't need to apply Madau extinction as
+        # always zero at lambda of emission line
         b = log10(f_el_nu) - m*log10(lambda_el)
 
         # Now with power-law continuum, compute spectra and put
@@ -237,7 +245,7 @@ class ContinuumGenerator(object):
         wls = arange(3500, 11000, wl_bin_size)
 
         # 1 erg reference spectrum converted to f_lambda and ergs/s/cm^-2/A
-        # Use this to compute the band averaged continuum, corrected by Madau+ 1995
+        # Use this to compute the band averaged continuum
         ref_spectrum = (const.c.to('angstrom/s').value/(wls*wls))*ones(len(wls)) # extra 1e-29 to go to microJanskys
         ref_matrix = tile(ref_spectrum, (len(zs), 1))
 
@@ -253,8 +261,9 @@ class ContinuumGenerator(object):
         # Continua in flambda
         continua = multiply(continua, exp(-1*taueff_matrix))
 
-        # Think this is wrong - maybe EW estimates mess up otherwise though?
-        ref_matrix = multiply(ref_matrix, exp(-1*taueff_matrix))
+        # This could maybe be used for IGM corrections
+        # nobody seems to think this is a good idea - so lets not correct
+        # ref_matrix_igm = multiply(ref_matrix, exp(-1*taueff_matrix))
  
         # Loop over the other emission lines computing their
         # contribution to the flux
@@ -289,8 +298,7 @@ class ContinuumGenerator(object):
         for band in bands:
             filter_ = self.filter_dict[band]
 
-            trans = filter_.return_total_trans(wls)
-
+            trans = array(filter_(wls))
             continua_plus_trans = multiply(trans, continua) 
             reference_plus_trans_band = multiply(trans, ref_matrix)
    
@@ -305,6 +313,12 @@ class ContinuumGenerator(object):
             # Convert to Jansky with 1e-23 
             int_ref = wl_bin_size*sum(reference_plus_trans_band*wls, axis=1)
             band_averaged_fnu[band] = divide(flambda_sums[band], int_ref)
+  
+            # Correction assuming flat continuum over band pass 
+            #if "g" in band:
+            #    reference_plus_trans_band_igm = multiply(trans, ref_matrix_igm)
+            #    int_ref_igm = wl_bin_size*sum(reference_plus_trans_band_igm*wls, axis=1)
+            #    gband_igm_correction = int_ref/int_ref_igm
 
             # EW 
             #flambda_over_band = band_averaged_fnu[band]*const.c.to('angstrom/s').value/multiply(lambda_el, lambda_el)
@@ -312,8 +326,6 @@ class ContinuumGenerator(object):
             #mags = -2.5*log10(band_averaged_fnu[band]) - 48.6
             #print(mags)
 
-        # XXX HACK!
-        # band_averaged_fnu["g"] = f_el_nu
  
         #plt.legend()
         #plt.show()
@@ -413,7 +425,9 @@ class ContinuumGenerator(object):
                     band_averaged_fnu[band] = tband_averaged_fnu[band]
                 else:
                     band_averaged_fnu[band] = concatenate((band_averaged_fnu[band], tband_averaged_fnu[band]))
+
             first = False
+            
 
         return band_averaged_fnu, addl_emission_line_fluxes
 
@@ -466,7 +480,7 @@ class ContinuumGenerator(object):
         band_fluxes = {}
         for band in bands:
             filter_ = self.filter_dict[band]
-            transmission_matrix = filter_.return_total_trans(lambda_matrix)
+            transmission_matrix = filter_(lambda_matrix)
             flux_matrix_band = multiply(transmission_matrix, em_matrix)
 
             #plt.loglog(lambda_matrix[1], transmission_matrix[1])

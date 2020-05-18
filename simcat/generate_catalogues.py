@@ -19,6 +19,7 @@ from configparser import ConfigParser
 from astropy.table import Table
 from astropy import constants as const
 
+from speclite.filters import load_filter
 from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
 from line_classifier.misc.tools import generate_cosmology_from_config
 from line_classifier.probs.classification_prob import source_prob
@@ -28,7 +29,7 @@ from hetdex_api.flux_limits.hdf5_sensitivity_cubes import SensitivityCubeHDF5Con
 from simcat.mangle import apply_mangle_mask 
 from simcat.redshift_space import add_observed_redshift, generate_redshifts
 from simcat.luminosity_assigner import LuminosityAssigner, generate_luminosities_and_fluxes 
-from simcat.continuum_gen import Filter, ContinuumGenerator
+from simcat.continuum_gen import ContinuumGenerator
 from simcat.imaging import ImagingSurvey 
 from simcat.equivalent_width import add_continuum_ew_and_els
 from simcat.observational_effects import SNRCUTCompleteness, SensitivityHDF5Completeness, add_noisy_ew_and_el_estimate
@@ -318,9 +319,9 @@ def setup_l_con_ew_assigners(config, addl_el_names):
     """
 
     # Define the filters to use for the continuum
-    filter_g = Filter(config.get("Filters", "g"), config.get("Filters", "qe_eff"), config.getfloat("Filters", "g_lambda_eff"))   
-    filter_r = Filter(config.get("Filters", "r"), config.get("Filters", "qe_eff"), config.getfloat("Filters", "r_lambda_eff"))  
-    filter_z = Filter(config.get("Filters", "z"), config.get("Filters", "qe_eff"), config.getfloat("Filters", "z_lambda_eff"))  
+    filter_g = load_filter(config.get("Filters", "g"))
+    filter_r = load_filter(config.get("Filters", "r"))
+    filter_z = load_filter(config.get("Filters", "z"))
 
     # Other emission lines to include
     other_els = array([config.getfloat("wavelengths", x) for x in addl_el_names])

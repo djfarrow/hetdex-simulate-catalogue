@@ -38,6 +38,8 @@ def return_rsd_r(x, y, z, vx, vy, vz, zz):
 
     vlos = einsum('ij,ij->j', pos, vvec)/R
 
+    print("aH from RSD cubes: {:f}".format(cosmo.H(zz)/(1.0 + zz)))
+
     return vlos*(1.0 + zz)/(cosmo.H(zz).value)
 
 

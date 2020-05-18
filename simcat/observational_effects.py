@@ -190,7 +190,7 @@ class SensitivityCubeCompleteness(Completeness):
         det = compl > nr.uniform(0.0000001, 0.9999999, size=len(ra)) 
 
 
-        return flux_noisey, std, det, compl
+        return flux_noisey, std, det, compl, None, None
 
 
 
@@ -391,7 +391,10 @@ class SensitivityHDF5Completeness(Completeness):
                                                  recalib_constant=self.recalib_constant)
 
             if nany(sel):
-                flux_noisey[sel], std[sel], det[sel], compl[sel] = sccube.mock_detection_run(ra[sel], dec[sel], wavelength[sel], fluxes[sel])
+                flux_noisey[sel], std[sel], det[sel], compl[sel], junk, junk = sccube.mock_detection_run(ra[sel], 
+                                                                                                         dec[sel], 
+                                                                                                         wavelength[sel], 
+                                                                                                         fluxes[sel])
 
         return flux_noisey, std, det, compl, ifuslots, ifuslots_all
 
@@ -569,6 +572,7 @@ def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_
     table["g_fnu_err"] = im_survey.return_flux_error("g", ra, dec)
     table["g_fnu_obs"] = g_fnu + multiply(table["g_fnu_err"], nr.normal(size=len(ra)))
 
+    # no IGM absorption in these red bands
     table["r_fnu_err"] = im_survey.return_flux_error("r", ra, dec)
     table["r_fnu_obs"] = r_fnu + multiply(table["r_fnu_err"], nr.normal(size=len(ra)))
 

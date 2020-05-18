@@ -1,3 +1,21 @@
+12-05-2019 Daniel Farrow
+
+ * scripts/add_single_los_rsd.py: Added output statement to check aH
+ * scripts/submit_lognormal_to_simcat.sh: Option to support ready made
+                           lognormal cubes
+ * simcat/continuum_gen.py: Use speclite. Remove extinction from denominator
+                           filters
+ * simcat/equivalent_width.py: Save IGM absorption
+ * simcat/generate_catalogues.py: Use speclite filters
+ * simcat/imaging.py: Added reference to Oke & Gunn
+ * simcat/observational_effects.py: Modifications for sensitivity cube
+ compatibility 
+ * tests/test_continuum_gen.py: Use speclite filters
+ * tests/test_equivalent_width.py: ""
+ * tests/test_observational_effects.py: Add variable to receive extra return
+ value
+ * tests/test_redshift_space.py: Loosened accuracy requirements to 0.02%
+
 04-05-2019 Daniel Farrow
  * simcat/generate_catalogues.py: Add P(LAE)s expected for
        paper

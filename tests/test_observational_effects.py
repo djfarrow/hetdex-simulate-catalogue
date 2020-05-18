@@ -63,7 +63,10 @@ def test_completeness_class(ra, dec, lambda_, cname, snr_cut_completeness, scube
     NSRC = 100
     fluxes = 5.0e-17 + 5.0e-18*normal(size=NSRC)
 
-    flux_noisey, std, det = completeness.mock_detection_run([ra]*NSRC, [dec]*NSRC, [lambda_]*NSRC, fluxes)
+    flux_noisey, std, det, compl, ifus, ifuall = completeness.mock_detection_run([ra]*NSRC, 
+                                                                                 [dec]*NSRC, 
+                                                                                 [lambda_]*NSRC, 
+                                                                                 fluxes)
 
     if inrange:
         assert any((flux_noisey - fluxes) > 0.0)

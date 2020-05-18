@@ -17,7 +17,8 @@ class ImagingSurvey(object):
         for band, lim_mag in iteritems(five_sig_mags):
              
             # Convert to error in ergs/s/cm^-2/Hz^{-1}
-            flux_err = 0.2*power(10, -0.4*(lim_mag + 48.6)) #check!
+            # Oke & Gunn 1983
+            flux_err = 0.2*power(10, -0.4*(lim_mag + 48.6)) 
             self.band_errors[band] = flux_err
 
 

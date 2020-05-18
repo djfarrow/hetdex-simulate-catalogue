@@ -14,19 +14,25 @@ import os
 import time
 import matplotlib.pyplot as plt
 from numpy.random import uniform
-from numpy import arange, log10, power, array, ones, zeros
-from simcat.continuum_gen import generate_matrix_of_spectra, Filter, ContinuumGenerator
+from numpy import arange, log10, power, array, ones, zeros, loadtxt, exp
+import astropy.units as u
+from speclite.filters import load_filter, FilterResponse
+from simcat.continuum_gen import generate_matrix_of_spectra, ContinuumGenerator
 from simcat.generate_snrs_from_flim_curve import read_flim_file
 from simcat.madau import mktaueff_array, mktaueff
 
 @pytest.fixture
-def tophat_test_file(datadir):
-    return datadir.join("tophat_test.txt").strpath
+def filter_tophat(datadir):
+    fn = datadir.join("tophat_qe.txt").strpath
+    wl, resp = loadtxt(fn, unpack=True)
+    filter_ = FilterResponse(wavelength=wl*u.Angstrom,
+                             response = resp,
+                             meta=dict(group_name="test", band_name= "tophat")) 
 
-@pytest.fixture
-def tophat_qe_test_file(datadir):
-    return datadir.join("tophat_qe.txt").strpath
-
+    filter_.lmin = min(wl[resp >0]) 
+    filter_.lmax = max(wl[resp >0])
+    
+    return filter_
 
 @pytest.mark.parametrize("f_el_nu", [1e-6, 1e-5, 1e-4])
 # Gradient range set by 3-sigma largest and smallest expected r - z colours
@@ -60,7 +66,10 @@ def test_generate_matrix_of_spectra(m, f_el_nu, ax=None, label=None):
     if ax:
         ax.plot(wls, 1e6*continua[0,:], label=label)
 
-def test_continuum_gen(g_filter_file, r_filter_file, z_filter_file, qe_file, plot=False, seed=None):
+@pytest.mark.parametrize("g_filter", ["sdss2010-g", "hsc2017-g"])
+@pytest.mark.parametrize("r_filter", ["sdss2010-r", "hsc2017-r"])
+@pytest.mark.parametrize("z_filter", ["sdss2010-z", "hsc2017-z"])
+def test_continuum_gen(g_filter, r_filter, z_filter, plot=False, seed=None):
     """
     Test continuum gen code runs
     """
@@ -70,11 +79,12 @@ def test_continuum_gen(g_filter_file, r_filter_file, z_filter_file, qe_file, plo
     zs = [1.8, 2.4, 3.2]
     lambda_els = [3700.5, 4200.2, 5320.1]
 
-    filter_g = Filter(g_filter_file, qe_file, 4750.58)
-    filter_r = Filter(r_filter_file, qe_file, 6292.0) 
-    filter_z = Filter(z_filter_file, qe_file, 9400.0)
+    filter_g = load_filter(g_filter)
+    filter_r = load_filter(r_filter)
+    filter_z = load_filter(z_filter)
 
-    c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=[4959.0, 5006] , rel_strengths=[1.0, 2.0], seed_=seed)
+    c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=[4959.0, 5006] , 
+                               rel_strengths=[1.0, 2.0], seed_=seed)
     # Add g-filter
     c_gen.filter_dict["g"] = filter_g
  
@@ -96,19 +106,15 @@ def test_continuum_gen(g_filter_file, r_filter_file, z_filter_file, qe_file, plo
         plt.show()
 
 
-def test_emission_line_addition(g_filter_file, r_filter_file, z_filter_file, qe_file, 
-                                tophat_test_file, tophat_qe_test_file):
+def test_emission_line_addition(filter_tophat):
     """
     Test adding emission lines changes the flux in the 
     bands in the expected way
     """
 
     # Load in filters
-    filter_g = Filter(g_filter_file, qe_file, 4750.58) 
-    filter_r = Filter(r_filter_file, qe_file, 6292.0) 
-    filter_z = Filter(z_filter_file, qe_file, 9400.0)
-    filter_tophat = Filter(tophat_test_file, tophat_qe_test_file, 4100.0)
-    filter_tophat_qe = Filter(tophat_test_file, qe_file, 4100.0)
+    filter_r = load_filter("sdss2010-r")
+    filter_z = load_filter("sdss2010-z")
 
     # Wavelengths in, out and on the edge of the tophat filter
     lambda_els = [0.5*(filter_tophat.lmin + filter_tophat.lmax), 
@@ -117,16 +123,12 @@ def test_emission_line_addition(g_filter_file, r_filter_file, z_filter_file, qe_
 
     # Load up the generator with the desired bands
     c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z)
-    bands = ["tophat", "tophat_qe"]
+    bands = ["tophat"]
     c_gen.filter_dict["tophat"] = filter_tophat 
-    c_gen.filter_dict["tophat_qe"] = filter_tophat_qe
 
     # Compute the fluxes
     elfluxes_in = [2.0, 2.0, 2.0]
     fluxes_out = c_gen.compute_el_fluxes_in_bands(lambda_els, elfluxes_in, bands)
-    print(lambda_els)
-    print(fluxes_out)
-    fluxes_out_qe = fluxes_out["tophat_qe"]
     fluxes_out = fluxes_out["tophat"]
 
 
@@ -138,35 +140,33 @@ def test_emission_line_addition(g_filter_file, r_filter_file, z_filter_file, qe_
 
     # Flux on edge should be about half of flux in (inaccuracy from filter interp.)
     assert  abs(fluxes_out[2] - 0.5*elfluxes_in[2]) < 0.02
- 
-    # Ensure the QE addition does something
-    assert ((fluxes_out_qe[0] > 0.0) and (fluxes_out_qe[0] < fluxes_out[0]))
+
 
 @pytest.mark.parametrize("nsubs", [2, 3, 5])
 @pytest.mark.parametrize("nobj", [5, 17, 100, 103])
-def test_emission_line_addition_subs(nobj, nsubs, r_filter_file, z_filter_file, qe_file):
+def test_emission_line_addition_subs(nobj, nsubs):
     """
     Test the splitting up int sub catalogues doesn't break anything
     """
 
     # Load in filters
-    filter_r = Filter(r_filter_file, qe_file, 6292.0) 
-    filter_z = Filter(z_filter_file, qe_file, 9400.0)
+    filter_r = load_filter("sdss2010-r")
+    filter_z = load_filter("sdss2010-z")
     bands = ["r"]
 
     # Wavelengths and fluxes
-    lambda_els = uniform(filter_r.lmin, filter_r.lmax, size=nobj)
+    lambda_els = uniform(5500, 7500, size=nobj)
     elfluxes = arange(1, 1e6, 1e6/nobj)
     zs = zeros(nobj)
     ews = 30.0*ones(nobj)
 
     # Compute the fluxes with subs
     c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, seed_=42)
-    fluxes_out_nsub, addl_el_fluxes = c_gen.generate_fluxes(["r"], elfluxes, ews,
-                                                            lambda_els, zs, nsubs=nsubs)
+    fluxes_out_nsub, addl_el_fluxes, gband_corr = c_gen.generate_fluxes(["r"], elfluxes, ews,
+                                                                        lambda_els, zs, nsubs=nsubs)
     fluxes_out_nsub = fluxes_out_nsub["r"]
 
-    fluxes_out, addl_el_fluxes = c_gen.generate_fluxes(["r"], elfluxes, ews, lambda_els, zs)
+    fluxes_out, addl_el_fluxes, gband_corr = c_gen.generate_fluxes(["r"], elfluxes, ews, lambda_els, zs)
     fluxes_out = fluxes_out["r"]
 
     print(fluxes_out)
@@ -184,8 +184,15 @@ def test_madau(plot=False):
     Test the rewrite of the Madau code didn't
     break anything
     """
-    zs = arange(1.8, 3.5, 0.1)
+    zs = arange(1.7, 3.6, 0.2)
     lambdas = arange(3500.0, 11000, 2)
+
+    # Add filters to see if broad
+    # bands affected
+    filter_g = load_filter("hsc2017-g")
+    filter_r = load_filter("sdss2010-r")
+    filter_z = load_filter("sdss2010-z")
+ 
 
     new_speed = time.clock()
     taueff_from_new =  mktaueff_array(lambdas, zs)
@@ -193,6 +200,7 @@ def test_madau(plot=False):
 
     # Now test the cube against the old slow thing
     # old_speed = time.clock()
+    plt.figure(figsize=(11, 5))
     for i, z in enumerate(zs):
         new = taueff_from_new[i, :]
         old = []
@@ -204,25 +212,39 @@ def test_madau(plot=False):
     #print("Speed-up factor {:f}".format(old_speed/new_speed))
 
         if plot:
-            plt.plot(lambdas, old, 'k-')
-            plt.plot(lambdas, new, 'r-')
-            plt.show()
+            if z > 2.5:
+                #plt.plot(lambdas, exp(-1.0*array(old)), '-')
+                plt.plot(lambdas, exp(-1.0*new), '-', label="z={:2.1f}".format(z))
+                #plt.axvline((1 + z)*1216, linestyle="--")
+            if i == 1:
+                plt.axvline((1.88 + 1)*1216, linestyle=":", color="k")
+                plt.axvline((3.5 + 1)*1216, linestyle=":", color="k")
+                plt.plot(lambdas, max(exp(-1.0*new))*filter_g(lambdas)/max(filter_r(lambdas)), 
+                         "k--", zorder=100, lw=2.0, label="HSC g")
+                plt.plot(lambdas, max(exp(-1.0*new))*filter_r(lambdas)/max(filter_r(lambdas)), 
+                         "b--", zorder=100, lw=2.0, label="SDSS r")
+                plt.plot(lambdas, max(exp(-1.0*new))*filter_z(lambdas)/max(filter_z(lambdas)), 
+                         "r--", zorder=100, lw=2.0, label="SDSS z")
+
+            #plt.show()
 
 
         diff = abs(old - new)
         assert all(diff < 1e-10)
 
 
+if __name__ == "__main__":
+     #test_continuum_gen("hsc2017-g", "sdss2010-r", "sdss2010-z", plot=True, seed=42)
+     test_madau(plot = True)
+     plt.legend(loc="upper right", prop={"size" : 13.0})
+     plt.xlabel("Wavelength", fontsize=13.0)
+     plt.ylabel("IGM Transmission (Madau 1995)", fontsize=13.0)
+     plt.savefig("madau_test_plot.pdf")
 
-test_continuum_gen("tests/data/Sloan_g.txt", "tests/data/Sloan_r.txt", "tests/data/Sloan_z.txt", 
-                   "tests/data/QE_mosaic.dat", plot=True, seed=42)
-#test_madau(plot = False)
+
 #plt.figure()
 #ax = plt.gca()
 #test_generate_matrix_of_spectra(array([-5.]), 1e-5, ax=ax, label="Blue")
 #test_generate_matrix_of_spectra(array([5.]), 1e-5, ax=ax, label="Red")
 #plt.legend()
-#plt.xlabel("Wavelength")
-#plt.ylabel("Flux Density (micro Janskys)")
-
 #plt.show()

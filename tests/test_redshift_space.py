@@ -27,7 +27,7 @@ def test_produce_r_to_z_spline(cosmo):
 
     test_spline = produce_r_to_z_spline(cosmo)
 
-    assert test_spline(test_rs) == pytest.approx(test_zs, rel=0.0001)
+    assert test_spline(test_rs) == pytest.approx(test_zs, rel=0.0002)
 
 
 @pytest.mark.parametrize("zmin, zmax", [(0.0, 5.0), (1.8, 3.5)])

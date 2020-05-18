@@ -3,19 +3,20 @@
 # Generate input catalogues to Ariel's clustering code from lognormal mocks 
 #from Eiichiro's/Aniket's  code. 
 
-#$ -N lae_v7_cube
+#$ -N lae_fall_lognorm
 #$ -S /bin/bash
 #$ -P hetdex
 # Queues 8hr short, then 2 day standard (did 2 days before)
-#$ -q short
+#$ -q standard
 #$ -cwd
-#$ -t 1-100:5
-#$ -l h_vmem=40g
-#$ -l h_rss=62g
-#$ -l num_proc=4
+#$ -t 1-1000:20
+#$ -l h_vmem=62g
+#$ -l h_rss=64g
+#$ -l num_proc=1
 
 ## 12 hours limit in groups of 10
-## 60GB was use of memory for OII catalogues, I used 80GB for LAE. 
+## 62GB for LAE
+## 6GB only for the lognormal to simcat conversion
 ## 40GB for bias strip hires
 ## 30 min per OII cat
 ## hvmem includes swap usage
@@ -41,16 +42,21 @@ conda activate /data/hetdex/u/dfarrow/conda-envs/py3
 
 # To enforce thread limit(ish)
 echo $OMP_NUM_THREADS
-export OMP_NUM_THREADS=4
-
+export OMP_NUM_THREADS=6
 
 # If field == cube - remember to set flags to false in lognormal galaxies and recompile!
-field=cube
+field=fall
 line=lae
+lognormonly=F
+
+# if lognormal cubes already run
+outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v7
+readymadedir=$outputbase/raw_${line}_lognorm_${field}
+outputcatdir=$outputbase/cats_${field}
+
+# stuff that rarely changes
 lognormal_code_dir=/afs/ipp-garching.mpg.de/home/d/dfarrow/hetdex/code/lognormal_galaxies
 processing_code=hetdex_mock_catalogue
-outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v7
-outputcatdir=$outputbase/cats_${field}
 outputdir=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/temp/task_cat_${SGE_TASK_ID}_${line}/
 
 mkdir $outputdir
@@ -101,11 +107,15 @@ for index in $(seq ${startv} ${endv}); do
 
     # Run the lognormal galaxies code
     cd $outputdir
-    # Copy over config files from output dir
-    add_outputdir $outputbase/${line}_noout_${field}.ini ${line}.ini
-    cp $outputbase/*ndens*.txt .
-    cp $outputbase/rtoz.txt .
-    python $lognormal_code_dir/run_lognormal_rlz.py ${line}.ini $catn $line
+    if [ "$readymadedir" == "" ]; then
+        # Copy over config files from output dir
+        add_outputdir $outputbase/${line}_noout_${field}.ini ${line}.ini
+        cp $outputbase/*ndens*.txt .
+        cp $outputbase/rtoz.txt .
+        python $lognormal_code_dir/run_lognormal_rlz.py ${line}.ini $catn $line
+    else
+        lognorm="${readymadedir}/${lognorm}"
+    fi
 
     # Convert to catalogue 
     cd $outputdir/lognormal
@@ -115,9 +125,13 @@ for index in $(seq ${startv} ${endv}); do
         python ~/hetdex/code/simulate_catalogue/scripts/add_single_los_rsd.py --lx $lbox $outputbase/common_configuration_stuff/${line}_universe.cfg $lognorm "${outputcatdir}/cat_${index}.dat"
 
     else
-        #  Post process to add luminosities, SNR and EW 
-        seed2=`generate_seed $seed $catn`
-        $processing_code --extended_output --seed $seed2 -- $outputbase/common_configuration_stuff/${line}_universe.cfg $lognorm $outputcatdir/$process 
+        if [ "$lognormonly" == "T" ]; then
+           mv $lognorm $outputcatdir
+        else
+            #  Post process to add luminosities, SNR and EW 
+            seed2=`generate_seed $seed $catn`
+            $processing_code --extended_output --seed $seed2 -- $outputbase/common_configuration_stuff/${line}_universe.cfg $lognorm $outputcatdir/$process 
+        fi
     fi 
 
     # Remove duplicates (if mask has overlaps)
