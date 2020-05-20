@@ -322,10 +322,10 @@ def add_continuum_ew_and_els(config, table, flux, z, ew, c_gen, nsubs=60):
     table["EW_TRUE"] = ew.gen_ews(z)*(1.0 + z)
 
     print("Generating continuum fluxes!")
-    fluxes, addl_emission_lines = c_gen.generate_fluxes(["g", "r", "z"], flux, table["EW_TRUE"],
+    fluxes, addl_emission_lines = c_gen.generate_fluxes(["ew_band", "r", "z"], flux, table["EW_TRUE"],
                                                         lambda_obs, z, nsubs=nsubs)    
 
-    table["g_fnu"] = fluxes["g"]
+    table["ew_band_fnu"] = fluxes["ew_band"]
     table["r_fnu"] = fluxes["r"]
     table["z_fnu"] = fluxes["z"]
 

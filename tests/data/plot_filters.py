@@ -27,6 +27,11 @@ for band in ["g", "r", "z"]:
 
     first = False
 
+# Add DEcam r
+decamr = speclite.filters.load_filter("decam2014-r")
+plt.plot(wls, decamr(wls)/max(decamr(wls)), 
+         "m:", label="DEcam 2014")
+
 plt.legend()
 plt.xlabel("Wavelength (A)")
 plt.ylabel("Transmission")

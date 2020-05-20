@@ -319,7 +319,7 @@ def setup_l_con_ew_assigners(config, addl_el_names):
     """
 
     # Define the filters to use for the continuum
-    filter_g = load_filter(config.get("Filters", "g"))
+    filter_ew_band = load_filter(config.get("Filters", "ew_band"))
     filter_r = load_filter(config.get("Filters", "r"))
     filter_z = load_filter(config.get("Filters", "z"))
 
@@ -351,7 +351,7 @@ def setup_l_con_ew_assigners(config, addl_el_names):
 
  
     # Add g-filter
-    c_gen.filter_dict["g"] = filter_g
+    c_gen.filter_dict["ew_band"] = filter_ew_band
 
     return lassigner, c_gen, ew
 
@@ -509,7 +509,7 @@ def generate_catalogue(args = None):
     
         print("Adding noise to EW and other emission lines!")
         table = add_noisy_ew_and_el_estimate(table, config, table["ra"], table["dec"], table["flux"], table["FLUX_OBS"], lambda_lae*(1.0 + table["z"]),
-                                             table["EW_TRUE"], table["g_fnu"], table["r_fnu"], table["z_fnu"], im_survey,
+                                             table["EW_TRUE"], table["ew_band_fnu"], table["r_fnu"], table["z_fnu"], im_survey,
                                              completeness, addl_el_names, addl_emission_lines)
 
 

@@ -8,12 +8,12 @@ from six import iteritems
 from numpy import power, ones
 
 class ImagingSurvey(object):
-
-    def __init__(self, five_sig_mags = {"g" : 25.1, "r" : 25.1, "z" : 25.1}):
+ 
+    # Wold et al 2018 SHELA field r-band 5 sigma (for 70% flux) is 24.6 (at least averaged of four fields)
+    def __init__(self, five_sig_mags = {"g" : 25.1, "r" : 25.1, "z" : 25.1, "ew_band" : 24.6}):
 
         self.band_errors = {}
         
-   
         for band, lim_mag in iteritems(five_sig_mags):
              
             # Convert to error in ergs/s/cm^-2/Hz^{-1}

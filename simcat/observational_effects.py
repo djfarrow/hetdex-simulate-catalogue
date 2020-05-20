@@ -530,7 +530,7 @@ def add_noise_to_emission_lines(ra, dec, fluxes, z, lambda_rest, flux_limits, sn
     return fluxes, noise_levels
 
 
-def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_obs, ews, g_fnu, r_fnu, z_fnu, im_survey, 
+def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_obs, ews, ew_fnu, r_fnu, z_fnu, im_survey, 
                                  completeness, addl_el_names, addl_emission_lines):
     """
     Add noise to the EW, continuum measurements and other
@@ -548,7 +548,7 @@ def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_
         the observed wavelength
     ews : array
         the noise free EWs 
-    g_fnu, r_fnu, z_fnu : array
+    ew_fnu, r_fnu, z_fnu : array
         continuum flux densities
         in frequency units
     im_survey : 
@@ -569,8 +569,8 @@ def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_
     """
 
     # Add realistic noise to the continuum
-    table["g_fnu_err"] = im_survey.return_flux_error("g", ra, dec)
-    table["g_fnu_obs"] = g_fnu + multiply(table["g_fnu_err"], nr.normal(size=len(ra)))
+    table["ew_band_fnu_err"] = im_survey.return_flux_error("ew_band", ra, dec)
+    table["ew_band_fnu_obs"] = ew_fnu + multiply(table["ew_band_fnu_err"], nr.normal(size=len(ra)))
 
     # no IGM absorption in these red bands
     table["r_fnu_err"] = im_survey.return_flux_error("r", ra, dec)
@@ -590,12 +590,12 @@ def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_
             table[el_name], table[el_name + "_ERROR"] =  completeness.add_noise_to_emission_lines(ra, dec, el_wl*(1.0 + zoii), 
                                                                                                   addl_emission_lines[el_wl])
 
-    # Compute flux limit (assuming LAE)
-    table["g_flambda"] = table["g_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs) 
+    table["ew_band_flambda"] = table["ew_band_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs) 
     table["r_flambda"] = table["r_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs)
 
-    table["EW_OBS"] = divide(table["FLUX_OBS"], table["g_flambda"])
-    table["EW_ERR"] = abs(ews)*sqrt(square(table["g_fnu_err"]/table["g_fnu"])  + square(table["FLUX_ERR"]/table["FLUX_OBS"]))
+    # make "observed EW" estimate
+    table["EW_OBS"] = divide(table["FLUX_OBS"], table["ew_band_flambda"])
+    table["EW_ERR"] = abs(ews)*sqrt(square(table["ew_band_fnu_err"]/table["ew_band_fnu"])  + square(table["FLUX_ERR"]/table["FLUX_OBS"]))
 
     return table
 

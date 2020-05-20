@@ -1,4 +1,10 @@
-12-05-2019 Daniel Farrow
+20-05-2020 Daniel Farrow
+   * simcat/equivalent_width.py: Use a config specified EW band
+   * simcat/generate_catalogues.py: ""
+   * simcat/observational_effects.py: ""
+   * simcat/imaging.py: Add noise for EW band
+
+12-05-2020 Daniel Farrow
 
  * scripts/add_single_los_rsd.py: Added output statement to check aH
  * scripts/submit_lognormal_to_simcat.sh: Option to support ready made
@@ -16,11 +22,11 @@
  value
  * tests/test_redshift_space.py: Loosened accuracy requirements to 0.02%
 
-04-05-2019 Daniel Farrow
+04-05-2020 Daniel Farrow
  * simcat/generate_catalogues.py: Add P(LAE)s expected for
        paper
 
-24-04-2019 Daniel Farrow
+24-04-2020 Daniel Farrow
 
  * scripts/add_single_los_rsd.py: read median redshift from config
  * scripts/combine_oii_lae_randoms.py: Add downsampling option. Read OII/LAE 
@@ -38,11 +44,11 @@
 				    of fitradecsp tests
  * simcat/redshift_space.py: Include RT offset option
 
-10-02-2019: Daniel Farrow
+10-02-2020: Daniel Farrow
   * scripts/generate_n_v_r_file.py: Updated to use new LF and EW API
   * scripts/predict_nsrc.py: Code to test normalisation of catalogues
 
-07-02-2019 Daniel Farrow
+07-02-2020 Daniel Farrow
   * simcat/generate_catalogues.py: Added new option for flux only 
   * simcat/redshift_space.py : Add LyA velocity offsets
   Tests for above:
