@@ -24,7 +24,9 @@ from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
 from line_classifier.misc.tools import generate_cosmology_from_config
 from line_classifier.probs.classification_prob import source_prob
 
+from hetdex_api.survey import Survey
 from hetdex_api.flux_limits.hdf5_sensitivity_cubes import SensitivityCubeHDF5Container
+from hetdex_api.flux_limits.generate_simulation_inputs import generate_sencube_hdf, split_into_ifus
 
 from simcat.mangle import apply_mangle_mask 
 from simcat.redshift_space import add_observed_redshift, generate_redshifts
@@ -89,7 +91,7 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
     return int((vol_in_mpc.value)*mult*maximum_dens*skyfrac_ifu), maximum_dens
     
 
-def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
+def randoms_from_hdf_scubes(filename, config, cosmo, nsrc, file_opened=False):
     """
     Generate a set of random positions and redshifts from an
     HDF5 sensitivity cube container, using the
@@ -105,14 +107,22 @@ def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
         an astropy cosmology object
     nsrc : int
         the number of sources per IFU
+    file_opended : bool
+        if True, filename is an HDF object not
+        a filename
     """
-    hdfcont = SensitivityCubeHDF5Container(filename)
+    if not file_opened:
+        hdfcont = SensitivityCubeHDF5Container(filename)
+    else:
+        hdfcont = filename
 
     ras = []
     decs = []
     ifuslots = []
     xs = []
     ys = []
+    ifu_ra = []
+    ifu_dec = []
     
     for ifuslot, scube in hdfcont.itercubes():
 
@@ -128,7 +138,8 @@ def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
         y = nr.uniform(0, ysize - 1, size=nsrc_ifu)
         z = [500]*nsrc_ifu
         ra, dec, lambda_ = scube.wcs.all_pix2world(x, y, z, 0)
-   
+        ifra, ifdec, l = scube.wcs.all_pix2world(xsize/2 - 0.5, ysize/2. - 0.5, 0, 0)
+ 
         print("Inserted {:d} in {:s}".format(len(ra), ifuslot))
        
         xs.extend(x)
@@ -136,8 +147,11 @@ def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
         ras.extend(ra)
         decs.extend(dec)
         ifuslots.extend([ifuslot]*len(ra))
+        ifu_ra.extend([ifra]*len(ra))
+        ifu_dec.extend([ifdec]*len(ra))
 
-    table = Table([array(ras), array(decs), array(ifuslots), array(xs), array(ys)], names=["ra", "dec", "ifuslot", "x", "y"])
+    table = Table([array(ras), array(decs), array(ifuslots), array(xs), array(ys), array(ifu_ra), array(ifu_dec)], 
+                  names=["ra", "dec", "ifuslot", "x", "y", "ifu_ra", "ifu_dec"])
 
     # Generate redshifts
     zlow = config.getfloat('Simulation', 'zlow') 
@@ -156,8 +170,9 @@ def randoms_from_hdf_scubes(filename, config, cosmo, nsrc):
  
     # True redshift
     table["z_realspace_true"] = z
-    shot = hdfcont.h5file.list_nodes(hdfcont.h5file.root)[0]
-    table["datevshot"] = (shot._v_name).strip('virus_')
+    if not file_opened:
+        shot = hdfcont.h5file.list_nodes(hdfcont.h5file.root)[0]
+        table["datevshot"] = (shot._v_name).strip('virus_')
 
     return table
 
@@ -338,7 +353,6 @@ def setup_l_con_ew_assigners(config, addl_el_names):
         # Leung 2016 HPS numbers for colour etc
         c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=other_els, rel_strengths=rel_strengths)
 
-
         lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=ew)
 
     elif line == "OII":
@@ -362,18 +376,19 @@ def generate_catalogue(args = None):
     # command line options
     parser = argparse.ArgumentParser(description="Process the new version of the lognormal catalogue")
     parser.add_argument("config_file", type=str, help="Config file")
-    parser.add_argument("fname", type=str, help="Input file name")
-    parser.add_argument("outname", type=str, help="Output file name")
+    parser.add_argument("fname", type=str, help="Input file name (or datevshot str for sim inputs)")
+    parser.add_argument("outname", type=str, help="Output file name (or folder name for sim inputs)")
     parser.add_argument('--seed', default=None, help="Seed for RNG", type=int) #XXX doesn't seem to work properly?
     parser.add_argument('--lae-lines-only', action="store_true", help="Only produce the LyA line catalogue, not EW, P(LAE) etc.")
     parser.add_argument('--nsrc-only', action="store_true", help="Only produce the number of sources per IFU, not the catalogues")
     parser.add_argument('--mult', default=20.0, type=float, help="How many more randoms than data? (default: 20.0)")
-    parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", "ransack", "sencubes", "sencubes-lognorm"], help="The type of input file")
+    parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", "ransack", "sencubes", "sencubes-lognorm", "sim-random-shot"], help="The type of input file")
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
     parser.add_argument('--fracgals', type=float, help="Fraction of galaxies to use (i.e. randomly downsample) default=1.0 (i.e. all)", default=1.0)
     parser.add_argument('--skip_plae', action="store_true", help="Don't add P(LAE) to catalogue")
     parser.add_argument('--hdf5compl', type=str, help="If in sencubes-lognorm mode use this to specify sensitivity cube")
+    parser.add_argument('--uniflux', action="store_true", help="Uniform flux distribution mode")
     opts = parser.parse_args(args=args)
    
     # seed RNG
@@ -409,6 +424,19 @@ def generate_catalogue(args = None):
         nsrc, ndens = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, opts.mult)
         print("Initially adding {:d} sources per IFU".format(nsrc))
         table = randoms_from_hdf_scubes(opts.fname, config, cosmo, nsrc)
+    elif opts.mode =="sim-random-shot":
+        nsrc = 250
+        ifusize = 52.0
+        ndens = -99
+        survey_obj = Survey("hdr2")
+        shot = survey_obj[survey_obj.datevobs == opts.fname]
+        print("Running from Survey class.")
+        mock_sencube_hdf = generate_sencube_hdf(shot.datevobs[0], shot.ra[0], 
+                                                shot.dec[0], shot.pa[0], ".",
+                                                31, 31, 1036, ifusize)
+        table = randoms_from_hdf_scubes(mock_sencube_hdf, config, cosmo, 
+                                        nsrc, file_opened=True) 
+        table["field"] = opts.fname
     elif opts.mode == "sencubes-lognorm":
         table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, fracgals=opts.fracgals)
         ndens = table["ndens"]
@@ -421,7 +449,7 @@ def generate_catalogue(args = None):
     if len(table) == 0: 
         raise Exception("No objects survived the redshift cut!")
 
-    if not "sencubes" in opts.mode:
+    if not ("sencubes" in opts.mode) and opts.mode != "sim-random-shot":
         print("Applying Mangle mask")
         mask_fname = config.get('Simulation', 'mask')
         mangle_bin = config.get('Paths', 'mangle_bin')
@@ -439,7 +467,7 @@ def generate_catalogue(args = None):
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
     lambda_lae = config.getfloat("wavelengths", "LAE")
 
-    if opts.mode != "ransack":
+    if opts.mode != "ransack" and opts.mode != "sim-random-shot":
         table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], table["z_realspace_true"], 
                                                  ndens, cosmo, lassigner,
                                                  lambda_ = lambda_) 
@@ -447,9 +475,9 @@ def generate_catalogue(args = None):
         # the way number density is dealt with is not reliable if you want the correct absolute n density here
         table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], array(table["z_realspace_true"]), 
                                                  -99.0, cosmo, lassigner,
-                                                 lambda_ = lambda_, norm_dens = True) 
+                                                 lambda_ = lambda_, norm_dens = True,
+                                                 uniflux = opts.uniflux) 
 
-    print("Adding noise to the main emission line and mocking detection!")
 
     if config.has_option('General', 'flux_recalib_fn'):
         recalib_fn = config.get('General', 'flux_recalib_fn')
@@ -461,6 +489,15 @@ def generate_catalogue(args = None):
     else:
         recalib_constant = 1.0
 
+    # If generating simulation outputs stop here
+    if opts.mode == "sim-random-shot":
+        ifus = unique(table["ifuslot"])
+        table["wave"] = (1.0 + table["z"])*config.getfloat("wavelengths", "LAE")
+        split_into_ifus(table, [opts.fname], ifus, opts.outname)
+        table.write(opts.outname + "/{:s}_full_catalogue.fits".format(opts.fname)) 
+        return
+
+    print("Adding noise to the main emission line and mocking detection!")
 
     # define model of completeness
     nsigma = config.getfloat('General', 'nsigma')

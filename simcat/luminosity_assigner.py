@@ -13,10 +13,11 @@ import json
 from scipy.integrate import quad
 from scipy.interpolate import interp1d
 from numpy import (seterr, linspace, power, exp, log10, trapz, array, digitize, 
-                   cumsum, pi, array, insert, arange, median)
+                   cumsum, pi, array, insert, arange, median, ones)
 import numpy.random as rand
 from astropy.table import Table
-from line_classifier.lfs_ews.luminosity_function import LuminosityFunction
+from line_classifier.lfs_ews.luminosity_function import (LuminosityFunction, 
+                                                         gamma_integral_limits)
 from line_classifier.misc.tools import generate_cosmology_from_config
 
 from simcat.extinction_wrapper import extinction_at_position
@@ -392,7 +393,8 @@ class LuminosityAssigner(LuminosityFunction):
         return rand.uniform(low=0.0, high=1.0, size=len(zs)) < ratios
 
 def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner, 
-                                     lambda_, det_frac_z=None, norm_dens=False):
+                                     lambda_, det_frac_z=None, norm_dens=False,
+                                     uniflux=False):
     """
     Down sample the input table to give the correct number
     density versus z. Assign luminosities and fluxes from 
@@ -424,22 +426,51 @@ def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner,
         if True return a set of objects
         with correct relative but not absolute
         number density (i.e. for randoms)
-
+    uniflux : bool
+        generate source uniform in flux (except for
+        extinction), include a number density column 
+        that contains the true, astrophysical number 
+        density of the galaxies
     """
 
     # Get number with correct ndensity as function of z
-    sel = lassigner.return_set_with_correct_ndensity(z, nsim, norm_dens=norm_dens, 
-                                                     det_frac_v_z=det_frac_z)
+    if not uniflux:
+        sel = lassigner.return_set_with_correct_ndensity(z, nsim, norm_dens=norm_dens, 
+                                                         det_frac_v_z=det_frac_z)
 
-    table = table[sel] 
-    ra = ra[sel]
-    dec = dec[sel]
-    z = z[sel]
+        table = table[sel] 
+        ra = ra[sel]
+        dec = dec[sel]
+        z = z[sel]
 
-    # now compute luminosities and fluxes
-    table["L"] = lassigner.random_ls(z)
-    Ldist = cosmo.luminosity_distance(z).to('cm')
-    table["flux"] = table["L"]/(4.0*pi*Ldist*Ldist)
+        # now compute luminosities and fluxes
+        table["L"] = lassigner.random_ls(z)
+        Ldist = cosmo.luminosity_distance(z).to('cm')
+        table["flux"] = table["L"]/(4.0*pi*Ldist*Ldist)
+    else:
+        table["flux"] = rand.uniform(lassigner.flim, 5e-16, size=len(z))
+        Ldist = cosmo.luminosity_distance(z).to('cm')
+        table["L"] = 4.0*pi*Ldist*Ldist*table["flux"]
+        ewc = lassigner.ew_assigner 
+
+        if ewc:
+            ewcorrs = ewc.classification_correction(z)
+        else:
+            ewcorrs = ones(len(z))
+
+        lfn = [((lassigner.return_lf_at_z(y)(x))*1.0/lassigner.Lstars_func(y))[0]
+               for y, x in zip(z, table["L"])]
+
+        # n is unform initially
+        # number density of a particular L required is phi(L)*(L/L*)
+        # but actual density is uniform in flux - at fixed z also in luminosity
+        # average weight n z slice has to be equal to n
+
+        table["ew_corr_applied"] = array(ewcorrs)
+        table["lf_weight"] = array(lfn)*Ldist*Ldist
+        #table["ndens"] = lassigner.n_with_completeness(z)
+        #table["ldist"] = Ldist
+
 
     # Flux with galactic extinction
     lambda_obs = lambda_*(1.0 + z)

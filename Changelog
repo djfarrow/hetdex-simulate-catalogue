@@ -1,3 +1,11 @@
+29-06-2020 Daniel Farrow
+
+   * simcat/generate_catalogues.py: Added option for a uniform
+                 flux simulation with LF weights
+   * simcat/luminosity_assigner.py: Added uniflux option, 
+                 uniform flux but with weights to true
+		 luminosity function
+
 20-05-2020 Daniel Farrow
    * simcat/equivalent_width.py: Use a config specified EW band
    * simcat/generate_catalogues.py: ""
