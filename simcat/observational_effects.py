@@ -144,9 +144,10 @@ class SensitivityCubeCompleteness(Completeness):
             standard deviations at the input
             coordinates
         """
- 
-        std = self.scube.get_f50(ra, dec, wavelengths, 1.0)
-        std[std > 998.] = -99
+
+        # Assume noise in the flux limit divided by the nsigma
+        std = self.scube.get_f50(ra, dec, wavelengths, self.nsigma)/self.nsigma
+        std[std*self.nsigma > 998.] = -99
 
         return std
    
@@ -178,11 +179,8 @@ class SensitivityCubeCompleteness(Completeness):
  
         """
         flux_noisey, std = self.add_noise_to_emission_lines(ra, dec, wavelength, fluxes) 
-
-        # XX HARDCODED!!!
-        # XXX a bit of a hack but change this here so that 
-        self.scube.conversion_poly = [1.53443956, 0.70424829]
         compl = self.scube.return_completeness(fluxes, ra, dec, wavelength, self.nsigma)
+
         #compl = self.scube.return_completeness_hdr1(fluxes, ra, dec, wavelength)
 
         #print(fluxes, compl)

@@ -1,3 +1,13 @@
+10-09-2020 Daniel Farrow
+
+  * simcat/generate_catalogues.py: Change IFU size in nsrc computation.
+                                   Use computed not fixed nsrc
+  * simcat/luminosity_assigner.py: Added an optional power law extension to the
+                                   model
+  * simcat/observational_effects.py: Fixed bug that meant undetected sources
+                                     were not given -99 flux values
+  * updated tests for new API and power law model option
+
 29-06-2020 Daniel Farrow
 
    * simcat/generate_catalogues.py: Added option for a uniform

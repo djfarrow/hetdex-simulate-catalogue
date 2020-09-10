@@ -24,6 +24,8 @@ def return_lassigner(config, request):
         return LuminosityAssigner.from_config(config, "OII_LF")
     elif request == "lae":
         return  LuminosityAssigner.from_config(config, "LAE_LF")
+    elif request == "lae-pl":
+        return  LuminosityAssigner.from_config(config, "LAE_LF_PL")
     else:
         raise Exception("Unrecognized LF type")
 
@@ -54,7 +56,8 @@ def test_number_density(config, z, lfname):
 
 
 
-@pytest.mark.parametrize("z, lfname", [(1.5, "lae"), (2.5, "lae"), (3.5, "lae"),
+@pytest.mark.parametrize("z, lfname", [(1.5, "lae-pl"), (2.5, "lae-pl"), (3.5, "lae-pl"),
+                                       (1.5, "lae"), (2.5, "lae"), (3.5, "lae"),
                                        (0.05, "oii"), (0.25, "oii"), (0.5, "oii")])
 def test_luminosities(config, z, lfname, plot = False):
     """ Test luminosity assignment - at fixed z. """
@@ -64,12 +67,14 @@ def test_luminosities(config, z, lfname, plot = False):
     lmax = lassigner.return_lmax_at_z(z) 
  
     # assign luminosities and measure resultant LF
-    zs = z*ones(1000000)
+    zs = z*ones(100000)
     ls = lassigner.random_ls(zs)
-  
+    #ls = lassigner.random_l_rejection_sampling(zs) 
+    print(ls)
+
     # generate luminosity bins
-    nsub = 20 
-    nlbins = 100
+    nsub = 40 
+    nlbins = 30
     log_lbins = linspace(log10(1.05*lmin), log10(lmax), nlbins)
     log_lbins_for_int = linspace(log10(lmin), log10(lmax), (nlbins - 1)*nsub) 
     log_bin_cens = 0.5*(power(10, log_lbins[1:]) + power(10, log_lbins[:-1]))
@@ -91,10 +96,18 @@ def test_luminosities(config, z, lfname, plot = False):
     lfmod_vals /= max(lfmod_vals)
 
     if plot:
-        log_lf_err_low = [log10(x) - log10(x -y) for x, y in zip(lf, 10.0*lf_err)]
-        log_lf_err_high = [log10(x + y) - log10(x) for x, y in zip(lf, 10.0*lf_err)]
-        plt.errorbar(log10(log_bin_cens), log10(lf), yerr=[log_lf_err_low, log_lf_err_high])
-        plt.plot(log10(log_bin_cens), log10(lfmod_vals), 'r-')
+        #log_lf_err_low = [log10(x) - log10(x -y) for x, y in zip(lf, 10.0*lf_err)]
+        #log_lf_err_high = [log10(x + y) - log10(x) for x, y in zip(lf, 10.0*lf_err)]
+        #plt.errorbar(log10(log_bin_cens), log10(lf), yerr=[log_lf_err_low, log_lf_err_high])
+        plt.title(lfname)
+        plt.errorbar(log_bin_cens, lf, yerr=10.0*lf_err, label="Output Luminosities")
+        plt.plot(log_bin_cens, lfmod_vals, 'r-', label="Input Model")
+        plt.yscale("log")
+        plt.xscale("log")
+        plt.ylim(1e-9, 10)
+        plt.xlabel("Luminosity", fontsize=15.0)
+        plt.ylabel("Normalized number", fontsize=15.0)
+        plt.legend(frameon=False)
         plt.show()
 
     diff = abs(lf - lfmod_vals)
@@ -145,8 +158,6 @@ def test_generate_luminosities_and_fluxes(config, cosmo, lfname, zlims):
     lassigner = return_lassigner(config, lfname)
     generate_luminosities_and_fluxes(table, ra, dec, zs, 1.0, cosmo, 
                                      lassigner, 1215.67, norm_dens=True)
-
-
 
 
 

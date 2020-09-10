@@ -28,6 +28,7 @@ def test_add_continuum_ew_and_els(config):
     c_gen = ContinuumGenerator(0.1, 0.55, r_filter, z_filter, other_els=None, 
                                rel_strengths=None)
     c_gen.filter_dict["g"] = g_filter
+    c_gen.filter_dict["ew_band"] = g_filter 
 
     ew = EquivalentWidthAssigner.from_config(config, 'LAE_EW')
     lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=ew)

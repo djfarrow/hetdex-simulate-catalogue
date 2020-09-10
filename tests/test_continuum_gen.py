@@ -162,11 +162,11 @@ def test_emission_line_addition_subs(nobj, nsubs):
 
     # Compute the fluxes with subs
     c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, seed_=42)
-    fluxes_out_nsub, addl_el_fluxes, gband_corr = c_gen.generate_fluxes(["r"], elfluxes, ews,
-                                                                        lambda_els, zs, nsubs=nsubs)
+    fluxes_out_nsub, addl_el_fluxes = c_gen.generate_fluxes(["r"], elfluxes, ews,
+                                                            lambda_els, zs, nsubs=nsubs)
     fluxes_out_nsub = fluxes_out_nsub["r"]
 
-    fluxes_out, addl_el_fluxes, gband_corr = c_gen.generate_fluxes(["r"], elfluxes, ews, lambda_els, zs)
+    fluxes_out, addl_el_fluxes = c_gen.generate_fluxes(["r"], elfluxes, ews, lambda_els, zs)
     fluxes_out = fluxes_out["r"]
 
     print(fluxes_out)

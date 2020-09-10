@@ -16,8 +16,7 @@ from numpy import (seterr, linspace, power, exp, log10, trapz, array, digitize,
                    cumsum, pi, array, insert, arange, median, ones)
 import numpy.random as rand
 from astropy.table import Table
-from line_classifier.lfs_ews.luminosity_function import (LuminosityFunction, 
-                                                         gamma_integral_limits)
+from line_classifier.lfs_ews.luminosity_function import LuminosityFunction 
 from line_classifier.misc.tools import generate_cosmology_from_config
 
 from simcat.extinction_wrapper import extinction_at_position
@@ -67,10 +66,12 @@ class LuminosityAssigner(LuminosityFunction):
         account for LAEs with EW<20
     """
 
-    def __init__(self, Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo, flim, zbinsize=0.002, NLBINS=2000, **kwargs):
+    def __init__(self, Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo, flim, 
+                 zbinsize=0.002, NLBINS=2000, **kwargs):
 
         # Call init of LuminosityFunction
-        super(LuminosityAssigner, self).__init__(Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo, flim, **kwargs)
+        super(LuminosityAssigner, self).__init__(Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, 
+                                                 cosmo, flim, **kwargs)
 
         self.NLBINS = NLBINS
         self.zbins = arange(zmin, zmax, zbinsize)
@@ -87,6 +88,7 @@ class LuminosityAssigner(LuminosityFunction):
         self.n_function = interp1d(self.zbins, ns, bounds_error=False, fill_value=0.0)
 
         # precompute cumulative luminosity functions (clf)
+        # ignore L* factors as fixed in redshift bins
         # save inverse clf (iclf): a function to map a number between 0 and 1 
         # to a luminosity
         #import matplotlib.pyplot as plt
@@ -168,8 +170,21 @@ class LuminosityAssigner(LuminosityFunction):
         Lstars *= rlf_h/lf_h * rlf_h/lf_h
         lmin_lf *= rlf_h/lf_h * rlf_h/lf_h
 
-        return cls(Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo, flim,
-                   lf_h=lf_h, **kwargs)
+        # see if there is a power law extension
+        if config.has_option(section, "pl_trans_lum"):
+            print("Found power law options in config!")
+            pl_trans_lum = array(json.loads(config.get(section, "pl_trans_lum")))
+            pl_slope = array(json.loads(config.get(section, "pl_slope")))
+            pl_intercept = array(json.loads(config.get(section, "pl_intercept")))
+        else:
+            pl_trans_lum = None
+            pl_slope = None
+            pl_intercept = None
+ 
+        return cls(Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo, 
+                   flim, lf_h=lf_h, powerlaw_trans_lum=pl_trans_lum,
+                   powerlaw_slopes=pl_slope, powerlaw_intercepts=pl_intercept, 
+                   **kwargs)
 
   
     def n_with_completeness(self, zs, det_frac_v_z=None):

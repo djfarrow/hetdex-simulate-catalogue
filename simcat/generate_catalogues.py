@@ -62,7 +62,7 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
     """
     # XXX Update cube size when it changes
     # Fraction of sky in a cube (assuming 70x70 arcsec size and small angles)
-    cube_size = 70
+    cube_size = 52 # was 72
     skyfrac_ifu = cube_size*cube_size/(3600.0*3600.0*41252.96124941928) 
 
     # Convert to redshift of a different line if needed
@@ -86,7 +86,7 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
     #table = Table([zmids, nreally, volslices, lassigner.n_with_completeness(zmids)])
     #table.write("lowz.fits")
 
-    print("Expect {:f} sources per IFU".format(nreallytot))
+    print("Expect {:f} sources per 52*52 arcsec IFU".format(nreallytot))
 
     return int((vol_in_mpc.value)*mult*maximum_dens*skyfrac_ifu), maximum_dens
     
@@ -425,10 +425,13 @@ def generate_catalogue(args = None):
         print("Initially adding {:d} sources per IFU".format(nsrc))
         table = randoms_from_hdf_scubes(opts.fname, config, cosmo, nsrc)
     elif opts.mode =="sim-random-shot":
-        nsrc = 250
+        nsrc, ndens_true = compute_n_per_ifu(lassigner, config, cosmo, zlow, 
+                                             zhigh, opts.mult)
+        #nsrc = 250
         ifusize = 52.0
+        print("Adding {:f} in {:f}x{:f} region".format(nsrc, ifusize, ifusize))
         ndens = -99
-        survey_obj = Survey("hdr2")
+        survey_obj = Survey("hdr2.1")
         shot = survey_obj[survey_obj.datevobs == opts.fname]
         print("Running from Survey class.")
         mock_sencube_hdf = generate_sencube_hdf(shot.datevobs[0], shot.ra[0], 
