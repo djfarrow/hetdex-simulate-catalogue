@@ -3,7 +3,7 @@
 Module to deal with ra, dec rotation
 
 """
-from numpy import rad2deg, deg2rad, cos, sin, dot, arctan2, arcsin, sqrt
+from numpy import rad2deg, deg2rad, cos, sin, dot, arctan2, arcsin, sqrt, array
 
 def rotation_matrix(angle, axis):
     """
@@ -24,7 +24,7 @@ def rotation_matrix(angle, axis):
            [2.0*(b*c + a*d), a*a + c*c - b*b - d*d, 2.0*(c*d - a*b)],
            [2.0*(b*d - a*c), 2.0*(c*d + a*b), a*a + d*d - b*b - c*c]]
 
-    return mat
+    return array(mat)
 
 def xyztoradec(x, y, z):
 

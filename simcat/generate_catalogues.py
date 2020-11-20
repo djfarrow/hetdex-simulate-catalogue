@@ -36,6 +36,9 @@ from simcat.imaging import ImagingSurvey
 from simcat.equivalent_width import add_continuum_ew_and_els
 from simcat.observational_effects import SNRCUTCompleteness, SensitivityHDF5Completeness, add_noisy_ew_and_el_estimate
 
+# has to match flim cube size
+IFUSIZE = 62.0
+
 def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
     """
     Compute the number of randoms needed per IFU,
@@ -61,8 +64,8 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
         number of sources per IFU
     """
     # XXX Update cube size when it changes
-    # Fraction of sky in a cube (assuming 70x70 arcsec size and small angles)
-    cube_size = 52 # was 72
+    # Fraction of sky in a cube
+    cube_size = IFUSIZE # was 72 then 52 :-s
     skyfrac_ifu = cube_size*cube_size/(3600.0*3600.0*41252.96124941928) 
 
     # Convert to redshift of a different line if needed
@@ -86,7 +89,7 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult):
     #table = Table([zmids, nreally, volslices, lassigner.n_with_completeness(zmids)])
     #table.write("lowz.fits")
 
-    print("Expect {:f} sources per 52*52 arcsec IFU".format(nreallytot))
+    print("Expect {:f} sources per {:f}*{:f} arcsec IFU".format(nreallytot, IFUSIZE, IFUSIZE))
 
     return int((vol_in_mpc.value)*mult*maximum_dens*skyfrac_ifu), maximum_dens
     
@@ -378,6 +381,7 @@ def generate_catalogue(args = None):
     parser.add_argument("config_file", type=str, help="Config file")
     parser.add_argument("fname", type=str, help="Input file name (or datevshot str for sim inputs)")
     parser.add_argument("outname", type=str, help="Output file name (or folder name for sim inputs)")
+    parser.add_argument("--mask", type=str, help="Mask file to pass to use with sensitivity cube", default=None)
     parser.add_argument('--seed', default=None, help="Seed for RNG", type=int) #XXX doesn't seem to work properly?
     parser.add_argument('--lae-lines-only', action="store_true", help="Only produce the LyA line catalogue, not EW, P(LAE) etc.")
     parser.add_argument('--nsrc-only', action="store_true", help="Only produce the number of sources per IFU, not the catalogues")
@@ -425,18 +429,17 @@ def generate_catalogue(args = None):
         print("Initially adding {:d} sources per IFU".format(nsrc))
         table = randoms_from_hdf_scubes(opts.fname, config, cosmo, nsrc)
     elif opts.mode =="sim-random-shot":
-        nsrc, ndens_true = compute_n_per_ifu(lassigner, config, cosmo, zlow, 
-                                             zhigh, opts.mult)
-        #nsrc = 250
-        ifusize = 52.0
-        print("Adding {:f} in {:f}x{:f} region".format(nsrc, ifusize, ifusize))
+        #nsrc, ndens_true = compute_n_per_ifu(lassigner, config, cosmo, zlow, 
+        #                                     zhigh, opts.mult)
+        nsrc = 5000
+        print("Adding {:f} in {:f}x{:f} region".format(nsrc, IFUSIZE, IFUSIZE))
         ndens = -99
         survey_obj = Survey("hdr2.1")
         shot = survey_obj[survey_obj.datevobs == opts.fname]
         print("Running from Survey class.")
         mock_sencube_hdf = generate_sencube_hdf(shot.datevobs[0], shot.ra[0], 
-                                                shot.dec[0], shot.pa[0], ".",
-                                                31, 31, 1036, ifusize)
+                                                shot.dec[0], shot.pa[0], "fplanes",
+                                                31, 31, 1036, IFUSIZE)
         table = randoms_from_hdf_scubes(mock_sencube_hdf, config, cosmo, 
                                         nsrc, file_opened=True) 
         table["field"] = opts.fname
@@ -496,7 +499,7 @@ def generate_catalogue(args = None):
     if opts.mode == "sim-random-shot":
         ifus = unique(table["ifuslot"])
         table["wave"] = (1.0 + table["z"])*config.getfloat("wavelengths", "LAE")
-        split_into_ifus(table, [opts.fname], ifus, opts.outname)
+        split_into_ifus(table, [opts.fname], ifus, opts.outname, NMAX=250)
         table.write(opts.outname + "/{:s}_full_catalogue.fits".format(opts.fname)) 
         return
 
@@ -508,13 +511,17 @@ def generate_catalogue(args = None):
         completeness = SNRCUTCompleteness(config.get('Simulation', 'flux_limits'), 
                                           nsigma, config.getfloat("wavelengths", "LAE"))
     elif not "lognorm" in opts.mode:
-        completeness = SensitivityHDF5Completeness(opts.fname, nsigma, recalib_constant=recalib_constant, recalib_fn=recalib_fn) 
+        completeness = SensitivityHDF5Completeness(opts.fname, nsigma, recalib_constant=recalib_constant, 
+                                                   recalib_fn=recalib_fn,
+                                                   mask_filename = opts.mask) 
     else: 
-        completeness = SensitivityHDF5Completeness(opts.hdf5compl, nsigma, recalib_constant=recalib_constant, recalib_fn=recalib_fn) 
+        completeness = SensitivityHDF5Completeness(opts.hdf5compl, nsigma, recalib_constant=recalib_constant, 
+                                                   recalib_fn=recalib_fn, mask_filename = opts.mask) 
 
-    table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det, table["FRACDET"], table["ifuslot"], ifuslots_all = completeness.mock_detection_run(table["ra"], table["dec"],
-                                                                                                                            lambda_lae*(1.0 + table["z"]), 
-                                                                                                                            table["flux_extincted"])  
+    table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det, table["FRACDET"], table["ifuslot"], ifuslots_all = \
+                                              completeness.mock_detection_run(table["ra"], table["dec"],
+                                                                              lambda_lae*(1.0 + table["z"]), 
+                                                                              table["flux_extincted"])  
     
     # Cut to detected sources - without this super slow!!!
     table = table[det]
@@ -548,7 +555,8 @@ def generate_catalogue(args = None):
                                                               ew, c_gen, nsubs=60)
     
         print("Adding noise to EW and other emission lines!")
-        table = add_noisy_ew_and_el_estimate(table, config, table["ra"], table["dec"], table["flux"], table["FLUX_OBS"], lambda_lae*(1.0 + table["z"]),
+        table = add_noisy_ew_and_el_estimate(table, config, table["ra"], table["dec"], table["flux"], 
+                                             table["FLUX_OBS"], lambda_lae*(1.0 + table["z"]),
                                              table["EW_TRUE"], table["ew_band_fnu"], table["r_fnu"], table["z_fnu"], im_survey,
                                              completeness, addl_el_names, addl_emission_lines)
 
@@ -584,5 +592,3 @@ def generate_catalogue(args = None):
 
  
     table.write(opts.outname)
-
-

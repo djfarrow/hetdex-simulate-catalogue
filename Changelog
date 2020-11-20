@@ -1,3 +1,11 @@
+20-11-2020 Daniel Farrow
+  * simcat/generate_catalogues.py: Change IFU size in nperifu computation
+  * simcat/observational_effects.py: Add support for sensitivity cube masks
+  * simcat/rotate.py: Cast matrix to array
+  * scripts/compute_proj_params.py: Compute the r, mu of a projected OII
+                                    emitters observed as LAE (used in
+				    decon_lightcone)
+
 10-09-2020 Daniel Farrow
 
   * simcat/generate_catalogues.py: Change IFU size in nsrc computation.

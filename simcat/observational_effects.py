@@ -216,10 +216,17 @@ class SensitivityHDF5Completeness(Completeness):
     recalib_constant : float (optional)
         constant value to multiply the flux
         limits by 
-    """
-    def __init__(self, filename, nsigma, recalib_constant=1.0, recalib_fn=None):
+ 
+    mask_filename : str (optional)
+        filename of mask to pass to sensitivity 
+        cube
 
-        self.hdfcont = SensitivityCubeHDF5Container(filename)
+    """
+    def __init__(self, filename, nsigma, recalib_constant=1.0, 
+                 mask_filename = None, recalib_fn=None):
+
+        self.hdfcont = SensitivityCubeHDF5Container(filename, 
+                                                    mask_filename = mask_filename)
         self.nsigma = nsigma
         self.recalib_fn = recalib_fn
         self.recalib_constant = recalib_constant
