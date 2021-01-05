@@ -1,22 +1,23 @@
 #~/bin/bash
 
-# Generate input catalogues to Ariel's clustering code from lognormal mocks 
-#from Eiichiro's/Aniket's  code. 
+# Generate input catalogues to Ariel's clustering code 
+# from lognormal mocks from Eiichiro's/Aniket's  code. 
 
-#$ -N lae_fall_lognorm
+#$ -N lae_spring
 #$ -S /bin/bash
 #$ -P hetdex
 # Queues 8hr short, then 2 day standard (did 2 days before)
 #$ -q standard
 #$ -cwd
-#$ -t 1-1000:20
-#$ -l h_vmem=62g
-#$ -l h_rss=64g
+#$ -t 1-100:5
+#$ -l h_vmem=50g
+#$ -l h_rss=55g
 #$ -l num_proc=1
 
 ## 12 hours limit in groups of 10
 ## 62GB for LAE
 ## 6GB only for the lognormal to simcat conversion
+## More than that for Spring LAE
 ## 40GB for bias strip hires
 ## 30 min per OII cat
 ## hvmem includes swap usage
@@ -42,17 +43,20 @@ conda activate /data/hetdex/u/dfarrow/conda-envs/py3
 
 # To enforce thread limit(ish)
 echo $OMP_NUM_THREADS
-export OMP_NUM_THREADS=6
+export OMP_NUM_THREADS=1
 
 # If field == cube - remember to set flags to false in lognormal galaxies and recompile!
-field=fall
+field=cube
 line=lae
 lognormonly=F
 
 # if lognormal cubes already run
 outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v7
-readymadedir=$outputbase/raw_${line}_lognorm_${field}
-outputcatdir=$outputbase/cats_${field}
+readymadedir=""
+#readymadedir=$outputbase/raw_${line}_lognorm_${field}
+# XXX _big has been stuck in a few places, watch out!
+outputcatdir=$outputbase/cats_${field}_${line}_maketrim
+#outputcatdir=$outputbase/raw_${line}_lognorm_${field}
 
 # stuff that rarely changes
 lognormal_code_dir=/afs/ipp-garching.mpg.de/home/d/dfarrow/hetdex/code/lognormal_galaxies
@@ -67,8 +71,8 @@ startv=`expr ${SGE_TASK_ID}`
 endv=`expr ${SGE_TASK_ID} + ${SGE_TASK_STEPSIZE} - 1`
 
 # Hack to run off cluster
-startv=$1
-endv=$2
+#startv=$1
+#endv=$2
 
 # Add the desired output directory to an ini file
 function add_outputdir {
@@ -113,24 +117,23 @@ for index in $(seq ${startv} ${endv}); do
         cp $outputbase/*ndens*.txt .
         cp $outputbase/rtoz.txt .
         python $lognormal_code_dir/run_lognormal_rlz.py ${line}.ini $catn $line
+        # Convert to catalogue 
+        cd $outputdir/lognormal
     else
         lognorm="${readymadedir}/${lognorm}"
     fi
 
-    # Convert to catalogue 
-    cd $outputdir/lognormal
-
     if [ "$field" == "cube" ]; then
         # Add RSD for cubes
-        python ~/hetdex/code/simulate_catalogue/scripts/add_single_los_rsd.py --lx $lbox $outputbase/common_configuration_stuff/${line}_universe.cfg $lognorm "${outputcatdir}/cat_${index}.dat"
-
+        #python ~/hetdex/code/simulate_catalogue/scripts/add_single_los_rsd.py --lx $lbox $outputbase/common_configuration_stuff/${line}_universe_fall.cfg $lognorm "${outputcatdir}/cat_${index}.dat"
+        python ~/hetdex/code/simulate_catalogue/scripts/add_single_los_rsd.py --lx 901 $outputbase/common_configuration_stuff/${line}_universe_fall.cfg $lognorm "${outputcatdir}/cat_${index}.dat"
     else
         if [ "$lognormonly" == "T" ]; then
            mv $lognorm $outputcatdir
         else
             #  Post process to add luminosities, SNR and EW 
             seed2=`generate_seed $seed $catn`
-            $processing_code --extended_output --seed $seed2 -- $outputbase/common_configuration_stuff/${line}_universe.cfg $lognorm $outputcatdir/$process 
+            $processing_code --extended_output --seed $seed2 -- $outputbase/common_configuration_stuff/${line}_universe_${field}.cfg $lognorm $outputcatdir/$process 
         fi
     fi 
 
@@ -139,4 +142,4 @@ for index in $(seq ${startv} ${endv}); do
 
 done
 
-rm -r $outputdir
+#rm -r $outputdir

@@ -6,7 +6,7 @@
 #
 #  22 minutes per run with 7GB of vmen
 
-#$ -N randoms_fall_oii
+#$ -N randoms_spring_lae
 #$ -S /bin/bash
 #$ -P hetdex
 #$ -l h_rt=6:00:00 
@@ -27,9 +27,9 @@ conda activate /data/hetdex/u/dfarrow/conda-envs/py3
 
 # Config (always lower case!)
 line=lae
-field=fall
-#mask=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/mask_v9/mask_full_fplane_psbu.ply
-mask=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v7/regSHOT_Fall_all-unified-uniweighted_repix.ply
+field=spring
+#mask=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/raw_masks_2020/polygons/regSHOT_Fall_all-raw_psbu.ply
+mask=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/raw_masks_2020/polygons/regSHOT_Spring_ext-raw_psbu.ply
 outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v7
 
 if [ "$field" = "fall" ]; then
@@ -46,7 +46,7 @@ if [ "$field" = "fall" ]; then
       echo "Line not recognized!"
       exit 1
    fi
-elif [ "$field" = "spring"]; then
+elif [ "$field" = "spring" ]; then
    echo "Spring field randoms!"
    if [ "$line" = "lae" ]; then
        echo "LAEs!"
@@ -70,7 +70,7 @@ fi
 MANGLE="/afs/ipp-garching.mpg.de/home/d/dfarrow/mangle2.2/bin"
 TMPDIR=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/temp/task_random_${SGE_TASK_ID}_${line}_${field}/
 outputcatdir=$outputbase/randoms_${field}
-config_fn=$outputbase/common_configuration_stuff/${line}_universe.cfg
+config_fn=$outputbase/common_configuration_stuff/${line}_universe_${field}.cfg
 mkdir -p $outputcatdir
 mkdir -p $TMPDIR
 cd $TMPDIR

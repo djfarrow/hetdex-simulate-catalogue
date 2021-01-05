@@ -152,7 +152,7 @@ def return_mapping(cosmo, mu, rs, z, wlratio, zinterp, ax=None):
                 [x1[-1, 2], x2[-1, 2]], "-", 
                 label="mu = {:3.2f}".format(mu))
 
-    return rproj, muproj
+    return rproj, muproj, zproj1, zproj2
 
 def run_tests(cosmo, rs, zinterp):
     """
@@ -166,8 +166,8 @@ def run_tests(cosmo, rs, zinterp):
     for z in [2.3, 2.5, 3.5]:
         for mu in [0.000, cos(deg2rad(45.0)), 1.000]:
 
-            r, m = return_mapping(cosmo, mu, rs, z, 1.000, 
-                                  zinterp, ax=ax)
+            r, m, z1, z2 = return_mapping(cosmo, mu, rs, z, 1.000, 
+                                          zinterp, ax=ax)
  
             try:
                 # 0.05% error in r allowed 
@@ -189,43 +189,82 @@ if __name__ == "__main__":
 
     # read config file 
     config = ConfigParser()
-    config.read("common_configuration_stuff/lae_universe_fall.cfg")
+    config.read("common_configuration_stuff/lae_universe_spring.cfg")
     cosmo = generate_cosmology_from_config(config)
 
-    rs = linspace(0.01, 190, 100)
-    mus = linspace(0.0, 1.0, 200)
+    rs = linspace(0.01, 190, 400)
+    mus = linspace(0.0, 1.0, 400)
 
     # Produce interpolator for distance -> redshift 
-    zs_for_interp = linspace(0.0, 4.0, 10000)
+    zs_for_interp = linspace(0.0, 1.0, 5000)
     rs_for_interp = cosmo.comoving_distance(zs_for_interp).value
     zinterp = interp1d(rs_for_interp, zs_for_interp)
 
     # run some basic tests
-    test_plots = True
+    test_plots = False
     if test_plots:
         run_tests(cosmo, rs, zinterp)
 
     # generate the r,mu -> r', mu' mapping
-    wl_ratio = config.getfloat("wavelengths", "LAE")/config.getfloat("wavelengths", "OII")
-    zs_out = linspace((1.0/wl_ratio) - 1.0, 3.5, 400)
+    #wl_ratio = config.getfloat("wavelengths", "LAE")/config.getfloat("wavelengths", "OII")
+    wl_ratio = 3354.705/config.getfloat("wavelengths", "OII")
+    zs_out = linspace((1.0/wl_ratio) - 1.0, 0.7, 3)
     r_out = -999*ones((len(zs_out), len(rs), len(mus)))
     mu_out = -999*ones((len(zs_out), len(rs), len(mus)))
+    z1_out = -999*ones((len(zs_out), len(rs), len(mus)))
+    z2_out = -999*ones((len(zs_out), len(rs), len(mus)))
 
     for i, z in enumerate(zs_out):
         for j, mu in enumerate(mus):
-            r_out[i, :, j], mu_out[i, :, j] = return_mapping(cosmo, mu, rs, z, 
-                                                             wl_ratio, zinterp)
+            r_out[i, :, j], mu_out[i, :, j], z1_out[i, :, j], z2_out[i, :, j] = return_mapping(cosmo, mu, rs, z, 
+                                                                                               wl_ratio, zinterp)
 
     # save the projection to a file
-    proj = Projection(zs_out, rs, mus, r_out, mu_out, wl_ratio)
-    proj.write("projection_table.fits")
+    proj = Projection(zs_out, rs, mus, r_out, mu_out, 
+                      z1_out, z2_out, wl_ratio)
 
-    plot_transform = False
+    #proj.write("projection_table_nz200_smlalpha.fits")
+
+    plot_transform = True
     if plot_transform:
+
         fig = plt.figure()
         ax = fig.add_subplot(121, polar=True) 
         plot_polar_xi2d(ax, rs, mus, r_out[2, :, :], s2=False)
 
         ax = fig.add_subplot(122, polar=True) 
         plot_polar_xi2d(ax, rs, mus, mu_out[2, :, :], s2=False)
+
+        fig = plt.figure(figsize=(9,4))
+
+        ax = fig.add_subplot(131, polar=True) 
+        r, im, cb = plot_polar_xi2d(ax, rs, mus, z1_out[0, :, :] - z2_out[0, :, :], s2=False)
+        cb.set_label("z1 - z2")
+
+        ax = fig.add_subplot(132, polar=True) 
+        r, im, cb = plot_polar_xi2d(ax, rs, mus, z1_out[1, :, :] - z2_out[1, :, :], s2=False) 
+        cb.set_label("z1 - z2")
+
+        ax = fig.add_subplot(133, polar=True) 
+        r, im, cb = plot_polar_xi2d(ax, rs, mus, z1_out[2, :, :] - z2_out[2, :, :], s2=False)
+        cb.set_label("z1 - z2")
+
+        #ax = fig.add_subplot(324, polar=True) 
+        #r, im, cb = plot_polar_xi2d(ax, rs, mus, z2_out[1, :, :], s2=False) 
+        #cb.set_label("z2")
+
+        #ax = fig.add_subplot(325, polar=True) 
+        #r, im, cb = plot_polar_xi2d(ax, rs, mus, z1_out[2, :, :], s2=False)
+        #cb.set_label("z1")
+
+        #ax = fig.add_subplot(326, polar=True) 
+        #r, im, cb = plot_polar_xi2d(ax, rs, mus, z2_out[2, :, :], s2=False) 
+        #cb.set_label("z2")
+
+        plt.tight_layout()
         plt.show()
+
+
+
+
+

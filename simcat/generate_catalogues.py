@@ -203,6 +203,7 @@ def read_ransack_file(filename, config, cosmo, fits=True):
     else:
         table = Table.read(filename)
         table = table[1:]
+        # XXX I think this ID is actually the polyid
         try:
             table.rename_column('col1', 'ra')    
             table.rename_column('col2', 'dec')    
