@@ -74,7 +74,8 @@ def generate_snr_values(flux_limits, z, flux, seed=None, limits_rescale=None):
     flims = flux_limits(array(z))
 
     # do a simple rescaling
-    # test for malmquist stuff
+    # test for malmquist stuff  
+    # XXX Hard-coded SNR value expected!
     flux_err = (limits_rescale*flims)/5.0
     flux_obs = flux + flux_err*nr.normal(size=len(flims))
 

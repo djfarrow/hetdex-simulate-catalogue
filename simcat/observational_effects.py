@@ -43,6 +43,14 @@ class Completeness(ABC):
     @abstractmethod
     def return_noise(self, ra, dec, wavelength):
         """
+        Parameters
+        ----------
+        ra, dec : array
+            right ascension, 
+            declination
+        wavelength : array
+            observed wavelength
+
         Returns
         -------
         std : array
@@ -55,6 +63,16 @@ class Completeness(ABC):
     @abstractmethod
     def mock_detection_run(self, ra, dec, wavelength, flux):
         """
+        Parameters
+        ----------
+        ra, dec : array
+            right ascension, 
+            declination
+        wavelength : array
+            observed wavelength
+        flux : array
+            true flux of source
+
         Returns
         ------
         line : array
@@ -78,6 +96,16 @@ class Completeness(ABC):
 
         Ignore ra/dec. Add Gaussian noise to
         emission lines based off of flux limit curve
+
+        Parameters
+        ----------
+        ra, dec : array
+            right ascension, 
+            declination
+        wavelength : array
+            observed wavelength
+        flux : array
+            true fluxes of sources
 
         Return
         ------
@@ -444,6 +472,10 @@ class SNRCUTCompleteness(Completeness):
         """
         Return noise based off of the N-sigma curve. Ignores
         ra and dec
+
+        Parameters
+        ----------
+        see base class
  
         Returns
         -------
@@ -467,6 +499,10 @@ class SNRCUTCompleteness(Completeness):
         fluxes in a self-consistent way (i.e. with Malmquist
         bias and everything)
 
+        Parameters
+        ----------
+        see base class
+
         Returns
         ------
         flux_noisey : array
@@ -488,10 +524,10 @@ class SNRCUTCompleteness(Completeness):
 
 
 
-
-
 def add_noise_to_emission_lines(ra, dec, fluxes, z, lambda_rest, flux_limits, snr_cut=5.0):
     """
+    XXX Not used ???
+
     Add noise to an emission line. If outside
     of spectrograph range return -99.0.
 
