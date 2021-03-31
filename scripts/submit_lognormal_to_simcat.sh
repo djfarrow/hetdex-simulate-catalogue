@@ -46,7 +46,7 @@ echo $OMP_NUM_THREADS
 export OMP_NUM_THREADS=1
 
 # If field == cube - remember to set flags to false in lognormal galaxies and recompile!
-field=cube
+field=fall
 line=lae
 lognormonly=F
 
@@ -55,7 +55,7 @@ outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_n
 readymadedir=""
 #readymadedir=$outputbase/raw_${line}_lognorm_${field}
 # XXX _big has been stuck in a few places, watch out!
-outputcatdir=$outputbase/cats_${field}_${line}_maketrim
+outputcatdir=$outputbase/cats_${field}_${line}_reruncheck
 #outputcatdir=$outputbase/raw_${line}_lognorm_${field}
 
 # stuff that rarely changes
@@ -71,8 +71,8 @@ startv=`expr ${SGE_TASK_ID}`
 endv=`expr ${SGE_TASK_ID} + ${SGE_TASK_STEPSIZE} - 1`
 
 # Hack to run off cluster
-#startv=$1
-#endv=$2
+startv=$1
+endv=$2
 
 # Add the desired output directory to an ini file
 function add_outputdir {

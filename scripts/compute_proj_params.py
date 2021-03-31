@@ -113,8 +113,8 @@ def return_mapping(cosmo, mu, rs, z, wlratio, zinterp, ax=None):
     rs : array
         radial separations
     wlratio : float
-        ratio of assumed 
-        divided by true
+        ratio of true 
+        divided by assumed
         rest wavelength
     zinterp : callable
        returns redshift
@@ -196,7 +196,7 @@ if __name__ == "__main__":
     mus = linspace(0.0, 1.0, 400)
 
     # Produce interpolator for distance -> redshift 
-    zs_for_interp = linspace(0.0, 1.0, 5000)
+    zs_for_interp = linspace(0.0, 4.0, 5000)
     rs_for_interp = cosmo.comoving_distance(zs_for_interp).value
     zinterp = interp1d(rs_for_interp, zs_for_interp)
 
@@ -206,9 +206,11 @@ if __name__ == "__main__":
         run_tests(cosmo, rs, zinterp)
 
     # generate the r,mu -> r', mu' mapping
-    #wl_ratio = config.getfloat("wavelengths", "LAE")/config.getfloat("wavelengths", "OII")
-    wl_ratio = 3354.705/config.getfloat("wavelengths", "OII")
-    zs_out = linspace((1.0/wl_ratio) - 1.0, 0.7, 3)
+    wl_ratio = config.getfloat("wavelengths", "LAE")/config.getfloat("wavelengths", "OII")
+    #wl_ratio = 3354.705/config.getfloat("wavelengths", "OII")
+    zs_out = linspace(1.0/wl_ratio - 1.0, 3.5, 800)
+    print(zs_out[0], zs_out[1])
+
     r_out = -999*ones((len(zs_out), len(rs), len(mus)))
     mu_out = -999*ones((len(zs_out), len(rs), len(mus)))
     z1_out = -999*ones((len(zs_out), len(rs), len(mus)))
@@ -219,11 +221,10 @@ if __name__ == "__main__":
             r_out[i, :, j], mu_out[i, :, j], z1_out[i, :, j], z2_out[i, :, j] = return_mapping(cosmo, mu, rs, z, 
                                                                                                wl_ratio, zinterp)
 
-    # save the projection to a file
-    proj = Projection(zs_out, rs, mus, r_out, mu_out, 
-                      z1_out, z2_out, wl_ratio)
 
-    #proj.write("projection_table_nz200_smlalpha.fits")
+    proj = Projection(zs_out, rs, mus, r_out, mu_out, wl_ratio)
+
+    proj.write("projection_table_400bins_800nz_paper.fits")
 
     plot_transform = True
     if plot_transform:
@@ -263,8 +264,4 @@ if __name__ == "__main__":
 
         plt.tight_layout()
         plt.show()
-
-
-
-
 

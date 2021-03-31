@@ -29,7 +29,7 @@ from hetdex_api.flux_limits.hdf5_sensitivity_cubes import SensitivityCubeHDF5Con
 from hetdex_api.flux_limits.generate_simulation_inputs import generate_sencube_hdf, split_into_ifus
 
 from simcat.mangle import apply_mangle_mask 
-from simcat.redshift_space import add_observed_redshift, generate_redshifts
+from simcat.redshift_space import add_observed_redshift, generate_redshifts, produce_r_to_z_spline
 from simcat.luminosity_assigner import LuminosityAssigner, generate_luminosities_and_fluxes 
 from simcat.continuum_gen import ContinuumGenerator
 from simcat.imaging import ImagingSurvey 
