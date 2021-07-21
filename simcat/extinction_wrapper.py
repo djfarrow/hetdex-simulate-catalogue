@@ -54,7 +54,16 @@ def return_extinction_at_wl(lambda_, EBV,  A1micron_o_ebv=0.78*1.32, R=3.1, law=
 
     A = A1micron_o_ebv*EBV*ext_mags/ext_mag_1micron
 
+    #if abs(R - 3.1) < 1e-6:
+    #    print("***************")
+    #    #ratio = 2.857
+    #    ratio = 2.742
+    #    print(max(A/ext_func(lambda_, ratio*EBV, r_v=R, unit='aa')), min(A/ext_func(lambda_, ratio*EBV, r_v=R, unit='aa')))
+    #    print("***************") 
+
+    # Hack to turn off extinction
     return power(10, -0.4*A)
+    #return 1.0
 
 
 def extinction_at_position(ra, dec, lambda_,  A1micron_o_ebv=0.78*1.32, R=3.1, law="fitzpatrick99"):
@@ -101,5 +110,4 @@ def extinction_at_position(ra, dec, lambda_,  A1micron_o_ebv=0.78*1.32, R=3.1, l
     ebv = sfd(coords)
 
     #ebv = 0
-
     return ebv, return_extinction_at_wl(lambda_, ebv, A1micron_o_ebv=A1micron_o_ebv, R=R, law=law)

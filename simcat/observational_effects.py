@@ -8,7 +8,7 @@ AUTHOR: Daniel Farrow
 """
 
 from abc import ABC, abstractmethod
-from numpy import multiply, array, divide, sqrt, square, ones
+from numpy import multiply, array, divide, sqrt, square, ones, unique
 from numpy import any as nany
 
 from scipy.interpolate import interp1d
@@ -18,6 +18,7 @@ from astropy.table import Table
 from astropy import constants as const
 
 from hetdex_api.flux_limits.hdf5_sensitivity_cubes import SensitivityCubeHDF5Container
+from hetdex_api.flux_limits.shot_sensitivity import ShotSensitivity
 
 SQRT2 = sqrt(2.0)
 
@@ -41,7 +42,7 @@ class Completeness(ABC):
 
     """
     @abstractmethod
-    def return_noise(self, ra, dec, wavelength):
+    def return_noise(self, ra, dec, wavelength, datevobs):
         """
         Parameters
         ----------
@@ -61,7 +62,7 @@ class Completeness(ABC):
         pass
  
     @abstractmethod
-    def mock_detection_run(self, ra, dec, wavelength, flux):
+    def mock_detection_run(self, ra, dec, wavelength, flux, datevobs=None):
         """
         Parameters
         ----------
@@ -126,6 +127,66 @@ class Completeness(ABC):
         return fluxes_out, std 
 
 
+class OnTheFlyCompleteness():
+
+    def __init__(self, nsigma, flim_model=None):
+
+        self.nsigma = nsigma
+        self.flim_model = flim_model
+
+    def mock_detection_run(self, ra, dec, wavelength, flux, datevobs=None):
+        """
+        Parameters
+        ----------
+        ra, dec : array
+            right ascension, 
+            declination
+        wavelength : array
+            observed wavelength
+        flux : array
+            true flux of source
+
+        Returns
+        ------
+        line : array
+            the input fluxes
+            with noise added
+        std : array
+            An array of the
+            standard deviations at the input
+            coordinates 
+        det : array
+            array of booleans
+            indicating detected : True/False        
+        compl : array
+            array of float that gives the
+            true completeness of the source
+        """
+        std = -999.*ones(len(ra))
+        det = array([False]*len(ra))
+        compl = -999.*ones(len(ra))
+        amp = array(["00000000000_0_multi_000_000_000_LU_000"]*len(ra))
+
+        if type(datevobs) == type(None):
+            raise Exception("Need datevobs for this model!")
+        
+        unique_datevobs = unique(datevobs)
+        for dvo in unique_datevobs:
+            sel = (dvo == datevobs)
+            ssens = ShotSensitivity(dvo, flim_model=self.flim_model) 
+
+            std[sel], amp[sel] = ssens.get_f50(ra[sel], dec[sel], wavelength[sel], self.nsigma, 
+                                               return_amp = True, direct_sigmas = True)
+
+            f50s = ssens.f50_from_noise(std[sel], wavelength[sel], self.nsigma) 
+            compl[sel] = ssens.return_completeness(flux[sel], ra[sel], dec[sel], wavelength[sel],
+                                                   self.nsigma, f50s=f50s)
+            det[sel] = compl[sel] > nr.uniform(0.0000001, 0.9999999, size=len(ra[sel]))
+
+        line = flux + std*nr.normal(size=len(ra))
+
+        return line, std, det, compl, amp, None
+
 
 class SensitivityCubeCompleteness(Completeness):
     """
@@ -174,12 +235,15 @@ class SensitivityCubeCompleteness(Completeness):
         """
 
         # Assume noise in the flux limit divided by the nsigma
-        std = self.scube.get_f50(ra, dec, wavelengths, self.nsigma)/self.nsigma
+        # XXX why did I remove the divide by nsigma? Just by accident?
+        # not using this now anyway
+        raise Exception("Not sure if this works anymore /sigma")
+        std = self.scube.get_f50(ra, dec, wavelengths, self.nsigma)
         std[std*self.nsigma > 998.] = -99
 
         return std
    
-    def mock_detection_run(self, ra, dec, wavelength, fluxes):
+    def mock_detection_run(self, ra, dec, wavelength, fluxes, datevobs=None):
         """
         Return detected sources and fluxes. 
 
@@ -251,10 +315,11 @@ class SensitivityHDF5Completeness(Completeness):
 
     """
     def __init__(self, filename, nsigma, recalib_constant=1.0, 
-                 mask_filename = None, recalib_fn=None):
+                 mask_filename = None, recalib_fn=None, flim_model = None):
 
         self.hdfcont = SensitivityCubeHDF5Container(filename, 
-                                                    mask_filename = mask_filename)
+                                                    mask_filename = mask_filename,
+                                                    flim_model = flim_model)
         self.nsigma = nsigma
         self.recalib_fn = recalib_fn
         self.recalib_constant = recalib_constant
@@ -370,7 +435,7 @@ class SensitivityHDF5Completeness(Completeness):
 
 
  
-    def mock_detection_run(self, ra, dec, wavelength, fluxes, ifuslots=None):
+    def mock_detection_run(self, ra, dec, wavelength, fluxes, ifuslots=None, datevobs=None):
         """
         Return detected sources and fluxes. 
 
@@ -493,7 +558,7 @@ class SNRCUTCompleteness(Completeness):
         return std
 
 
-    def mock_detection_run(self, ra, dec, wavelength, fluxes):
+    def mock_detection_run(self, ra, dec, wavelength, fluxes, datevobs=None):
         """
         Ignores ra, dec. Return detected sources and
         fluxes in a self-consistent way (i.e. with Malmquist

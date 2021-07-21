@@ -13,10 +13,10 @@ import json
 from scipy.integrate import quad
 from scipy.interpolate import interp1d
 from numpy import (seterr, linspace, power, exp, log10, trapz, array, digitize, 
-                   cumsum, pi, array, insert, arange, median, ones)
+                   cumsum, pi, array, insert, arange, median, ones, unique)
 import numpy.random as rand
 from astropy.table import Table
-from line_classifier.lfs_ews.luminosity_function import LuminosityFunction 
+from line_classifier.lfs_ews.luminosity_function import LuminosityFunction, gamma_integral_limits 
 from line_classifier.misc.tools import generate_cosmology_from_config
 
 from simcat.extinction_wrapper import extinction_at_position
@@ -76,7 +76,7 @@ class LuminosityAssigner(LuminosityFunction):
         self.NLBINS = NLBINS
         self.zbins = arange(zmin, zmax, zbinsize)
         self.zbin_cens = 0.5*(self.zbins[:-1] + self.zbins[1:])
- 
+
         # Seed the random number generator, only if asked to
         # otherwise keep previous random state
         if kwargs.get('rseed'):
@@ -249,6 +249,9 @@ class LuminosityAssigner(LuminosityFunction):
 
         lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.NLBINS))
         lfmod_unnorm = self.return_lf_at_z(zin, normed=False)
+        # XXX WONT WORK FOR POWERLAW
+        #n_per_mpc = gamma_integral_limits(self.alphas_func(zin) + 1, Lmin/self.Lstars_func(zin), 
+        #                                  Lmax/self.Lstars_func(zin))[0]
         n_per_mpc = trapz(lfmod_unnorm(lbins), x=lbins/self.Lstars_func(zin))        
 
         if self.ew_assigner:
@@ -386,7 +389,7 @@ class LuminosityAssigner(LuminosityFunction):
         # this can cause issues when trying to set correct absolute density
         if norm_dens:
             nsim = max(ntargets)
-
+ 
         ratios = ntargets/nsim # fraction to keep
 
         #table_ratios = Table([zs, ntargets, nsim, ratios], names=["zs", "ntargets", "nsim", "ratios"])
@@ -409,7 +412,7 @@ class LuminosityAssigner(LuminosityFunction):
 
 def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner, 
                                      lambda_, det_frac_z=None, norm_dens=False,
-                                     uniflux=False):
+                                     uniflux=False, ids=None):
     """
     Down sample the input table to give the correct number
     density versus z. Assign luminosities and fluxes from 
@@ -457,12 +460,19 @@ def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner,
         ra = ra[sel]
         dec = dec[sel]
         z = z[sel]
+        
+        if not type(ids) == type(None):
+            ids = ids[sel]
 
         # now compute luminosities and fluxes
         table["L"] = lassigner.random_ls(z)
         Ldist = cosmo.luminosity_distance(z).to('cm')
         table["flux"] = table["L"]/(4.0*pi*Ldist*Ldist)
     else:
+
+        if not type(ids) == type(None):
+            raise Exception("Not implemented here!")
+
         table["flux"] = rand.uniform(lassigner.flim, 5e-16, size=len(z))
         Ldist = cosmo.luminosity_distance(z).to('cm')
         table["L"] = 4.0*pi*Ldist*Ldist*table["flux"]
@@ -491,6 +501,16 @@ def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner,
     lambda_obs = lambda_*(1.0 + z)
     table["E(B-V)"], table["EXTINCTION"] = extinction_at_position(ra, dec, lambda_obs)
     table["flux_extincted"] = table["flux"]*table["EXTINCTION"]
+
+    # If IDs, copy properties so repeated IDs are the same
+    if type(ids) != type(None):
+        for id_ in unique(ids):
+            sel = (ids == id_) 
+            if sum(sel) > 1: 
+                for column in ["L", "flux", "flux_extincted"]:
+                    cola = table[column]
+                    cola[sel] = cola[sel][0]
+                    table[column] = cola
 
     return table
 
