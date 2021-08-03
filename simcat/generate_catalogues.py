@@ -211,17 +211,20 @@ def read_ransack_file(filename, config, cosmo, fits=True, relabel_columns=False)
     else:
         table = Table.read(filename)
         table = table[1:]
-        # XXX I think this ID is actually the polyid
+
         try:
             table.rename_column('col1', 'ra')    
             table.rename_column('col2', 'dec')    
-            table.rename_column('col3', 'ID')    
+            table.rename_column('col3', 'polyid')    
         except KeyError as e:
             table.rename_column('az(d)', 'ra')
             table.rename_column('el(d)', 'dec')
-            table.rename_column('id', 'ID')
+            table.rename_column('id', 'polyid')
  
+    table["ID"] = arange(len(table))
     table = add_redshifts_to_table(config, table, cosmo)
+
+    return table
 
 def add_redshifts_to_table(config, table, cosmo):
 
@@ -414,12 +417,18 @@ def generate_catalogue(args = None):
     parser.add_argument('--lae-lines-only', action="store_true", help="Only produce the LyA line catalogue, not EW, P(LAE) etc.")
     parser.add_argument('--nsrc-only', action="store_true", help="Only produce the number of sources per IFU, not the catalogues")
     parser.add_argument('--mult', default=20.0, type=float, help="How many more randoms than data? (default: 20.0)")
-    parser.add_argument('--mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", 
-                        "ransack", "sencubes", "sencubes-lognorm", "sencubes-mock", "sim-random-shot", "on-the-fly"], 
+    parser.add_argument('--input-mode', const="lognorm", nargs="?", default="lognorm", choices=["lognorm", 
+                        "ransack", "sencubes", "sim-random-shot", "on-the-fly"], 
                         help="The type of input file")
+    parser.add_argument('--compl-model', const="sncut", nargs="?", default="sncut", choices=["sncut",
+                       "sencubes", "on-the-fly"], 
+                        help="The type of completeness model")
+    parser.add_argument('--datevobs', type=str, help="Specify datevobs for on-the-fly completeness model. If None, try to read from table",
+                        default=None)
     parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
-    parser.add_argument('--fracgals', type=float, help="Fraction of galaxies to use (i.e. randomly downsample) default=1.0 (i.e. all)", default=1.0)
+    parser.add_argument('--fracgals', type=float, help="Fraction of galaxies to use (i.e. randomly downsample) default=1.0 (i.e. all)", 
+                        default=1.0)
     parser.add_argument('--skip_plae', action="store_true", help="Don't add P(LAE) to catalogue")
     parser.add_argument('--hdf5compl', type=str, help="If in sencubes-lognorm mode use this to specify sensitivity cube")
     parser.add_argument('--uniflux', action="store_true", help="Uniform flux distribution mode")
@@ -449,22 +458,25 @@ def generate_catalogue(args = None):
 
     # Read in the catalogue
     print("Reading from file or generating sources")
-    if opts.mode == "lognorm":
+    if opts.input_mode == "lognorm":
         table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, fracgals=opts.fracgals)
         ndens = table["ndens"]
-    elif opts.mode == "ransack":
+    elif opts.input_mode == "ransack":
         table = read_ransack_file(opts.fname, config, cosmo)
-        ndens = -99
-    elif opts.mode == "sencubes":
+        ndens = None
+    elif opts.input_mode == "sencubes":
         nsrc, ndens = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, opts.mult)
         print("initially adding {:d} sources per ifu".format(nsrc))
         table = randoms_from_hdf_scubes(opts.fname, config, cosmo, nsrc)
-    elif opts.mode =="sim-random-shot":
+        ndens = None
+    elif opts.input_mode =="sim-random-shot":
         #nsrc, ndens_true = compute_n_per_ifu(lassigner, config, cosmo, zlow, 
         #                                     zhigh, opts.mult)
         nsrc = 2000
+
+        # do this to avoid downsampling to LF normalisation
+        ndens = None
         print("Adding {:f} in {:f}x{:f} region".format(nsrc, IFUSIZE, IFUSIZE))
-        ndens = -99
         survey_obj = Survey(survey="hdr2.1")
         shot = survey_obj[survey_obj.datevobs == opts.fname]
         print("Running from Survey class.")
@@ -474,22 +486,20 @@ def generate_catalogue(args = None):
         table = randoms_from_hdf_scubes(mock_sencube_hdf, config, cosmo, 
                                         nsrc, file_opened=True) 
         table["field"] = opts.fname
-    elif opts.mode == "sencubes-lognorm":
-        table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, fracgals=opts.fracgals)
-        ndens = table["ndens"]
-    elif opts.mode == "sencubes-mock":
-        table = read_donghuis_hdf_mocks(opts.fname)
-    elif opts.mode == "on-the-fly":
+    elif opts.input_mode == "mock":
+        table = read_donghuis_hdf_mocks(opts.fname) 
+        ndens = None
+    elif opts.input_mode == "on-the-fly":
 
-        # Unfortunately not implemented P(LAE) for this yet
-        opts.lae_lines_only = True
         survey_obj = Survey(survey="hdr2.1")
         cfg = HDRconfig(survey="hdr2.1")
         badshots = loadtxt(cfg.badshot)
 
-        nsrc, ndens = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, 
-                                        opts.mult, cube_size=1140)
+        nsrc, ndens_true = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, 
+                                             opts.mult, cube_size=1140)
 
+        # do this to avoid downsampling to LF normalisation
+        ndens = None
         print("initially adding {:d} sources into focal plane".format(nsrc))
 
         table = Table()
@@ -499,7 +509,10 @@ def generate_catalogue(args = None):
                                                           table["ID"], table["z"],
                                                           table["z_realspace_true"])
 
- 
+    else:
+        raise Exception("Didn't recognize input type {:s}".format(opts.input_mode))
+
+    # Catalogue type selected, time to process 
     print("Cutting redshift range")
     sel = (table["z"] > zlow) & (table["z"] < zhigh)
     table = table[sel]
@@ -507,7 +520,7 @@ def generate_catalogue(args = None):
     if len(table) == 0: 
         raise Exception("No objects survived the redshift cut!")
 
-    if not ("sencubes" in opts.mode) and opts.mode != "sim-random-shot" and opts.mode != "on-the-fly":
+    if "lognorm" in opts.input_mode:
         print("Applying Mangle mask")
         mask_fname = config.get('Simulation', 'mask')
         mangle_bin = config.get('Paths', 'mangle_bin')
@@ -515,36 +528,62 @@ def generate_catalogue(args = None):
         table = table[sel2]
         table["SHOT_NAME"] = polyids
 
+    if len(table) == 0: 
+        raise Exception("No objects survived the mangle mask cut!")
+
     # Ndens only array for lognorm mode
-    if "lognorm" in opts.mode:
+    if "lognorm" in opts.input_mode:
         ndens = ndens[sel]
-        if not "sencubes" in opts.mode:
+        # Only apply Mangle mask if not using a cube or on the fly model
+        if not (("sencubes" in opts.compl_model) or ("on-the-fly" in opts.compl_model)):
             ndens = ndens[sel2]
 
     print("Generating luminosities and fluxes")
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
     lambda_lae = config.getfloat("wavelengths", "LAE")
 
-    if "mock" in opts.mode: 
+    if "mock" in opts.input_mode: 
         dl = cosmo.luminosity_distance(table["z_realspace_true"]).to("cm")
         table["wave"] = (1.0 + table["z"])*lambda_lae
         table["flux"] = table["L"]/(4.0*pi*dl*dl)
         table["E(B-V)"], table["EXTINCTION"] = extinction_at_position(table["ra"], table["dec"], table["wave"])
         table["flux_extincted"] = table["flux"]*table["EXTINCTION"]
-    elif opts.mode != "ransack" and opts.mode != "sim-random-shot" and opts.mode != "on-the-fly":
+
+    elif not type(ndens) == type(None):
+        # if number density available use it
+        print("Downsampling so absolute densities should be correct")
         table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], table["z_realspace_true"], 
                                                  ndens, cosmo, lassigner,
                                                  lambda_ = lambda_) 
     else:
-
+        # otherwise just normalise the number density 
         # the way number density is dealt with is not reliable if you want the correct absolute n density here
+        print("Relative densities should be correct")
+        ndens = -99
         table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], array(table["z_realspace_true"]), 
                                                  -99.0, cosmo, lassigner,
                                                  lambda_ = lambda_, norm_dens = True,
                                                  uniflux = opts.uniflux) 
 
-        if opts.mode == "on-the-fly":
-            table = repeat_in_overlaps(table, other_shots)
+    # Repeat detections in overlapping shots (should also add datevobs)
+    if opts.input_mode == "on-the-fly":
+        print("Repeating sources in overlaps")
+        table = repeat_in_overlaps(table, other_shots)
+
+    # Need datevobs in data for the on-the-fly approach
+    if opts.compl_model == "on-the-fly":
+
+        # Unfortunately not implemented P(LAE) for this yet
+        print("Note: cannot produce P(LAE) with on the fly model as yet")
+        opts.lae_lines_only = True
+ 
+        if opts.datevobs:
+            print("Setting datevobs to {:s}. This overrides anything in catalogue".format(opts.datevobs))
+            table["datevobs"] = opts.datevobs
+
+        if "datevobs" not in table.columns:
+            raise Exception("datevobs must be either in the catalogue or passed as an option for this input mode")
+
 
     if config.has_option('General', 'flux_recalib_fn'):
         recalib_fn = config.get('General', 'flux_recalib_fn')
@@ -557,7 +596,7 @@ def generate_catalogue(args = None):
         recalib_constant = 1.0
 
     # If generating simulation outputs stop here
-    if opts.mode == "sim-random-shot":
+    if opts.input_mode == "sim-random-shot":
         ifus = unique(table["ifuslot"])
         table["wave"] = (1.0 + table["z"])*config.getfloat("wavelengths", "LAE")
         split_into_ifus(table, [opts.fname], ifus, opts.outname, NMAX=250)
@@ -568,23 +607,30 @@ def generate_catalogue(args = None):
 
     # define model of completeness
     nsigma = config.getfloat('General', 'nsigma')
-    if "on-the-fly" in opts.mode:
+    if "on-the-fly" in opts.compl_model:
         completeness = OnTheFlyCompleteness(nsigma, flim_model=opts.flim_model)        
-    elif not "sencubes" in opts.mode: 
+    elif "sncut" in opts.compl_model: 
         completeness = SNRCUTCompleteness(config.get('Simulation', 'flux_limits'), 
                                           nsigma, config.getfloat("wavelengths", "LAE"))
-    elif not "lognorm" in opts.mode and not "mock" in opts.mode:
-        # XXX nsigma=1 hard coded for the flim cube values
-        completeness = SensitivityHDF5Completeness(opts.fname, nsigma, recalib_constant=recalib_constant, 
-                                                   recalib_fn=recalib_fn,
-                                                   mask_filename = opts.mask, flim_model=opts.flim_model) 
-    else: 
-        completeness = SensitivityHDF5Completeness(opts.hdf5compl, nsigma, recalib_constant=recalib_constant, 
-                                                   recalib_fn=recalib_fn, mask_filename = opts.mask,
-                                                   flim_model=opts.flim_model) 
+    elif "sencubes" in opts.compl_model:
+        if "sencubes" in opts.input_mode:
+            # XXX nsigma=1 hard coded for the flim cube values
+            completeness = SensitivityHDF5Completeness(opts.fname, nsigma, recalib_constant=recalib_constant, 
+                                                       recalib_fn=recalib_fn,
+                                                       mask_filename = opts.mask, flim_model=opts.flim_model) 
+        else:
+            if opts.hdf5compl:
+                completeness = SensitivityHDF5Completeness(opts.hdf5compl, nsigma, recalib_constant=recalib_constant, 
+                                                           recalib_fn=recalib_fn, mask_filename = opts.mask,
+                                                           flim_model=opts.flim_model) 
+            else:
+                raise Exception("Need to pass --hdf5compl if using sencubes completeness but not using sencubes as input")
+    else:
+        # this should never happen
+        raise Exception("Completeness model not recognized")
 
     # Apply Karl's extinction correction
-    if "sencubes" or "on-the-fly" in opts.mode:
+    if "sencubes" or "on-the-fly" in opts.compl_model:
         corr = get_2pt1_extinction_fix()
 
         # actually extincted  measurements
@@ -593,11 +639,11 @@ def generate_catalogue(args = None):
         # these are the measurements with Karl's "correction" applied
         # these values are what should be used with source simulation 
         #  completeness curves
-        table["karl_ext_corr"] = corr(lambda_lae*(1.0 + table["z"]))
+        table["karl_ext_corr"] = corr(lambda_lae*(1.0 + array(table["z"])))
         table["flux_extincted"] = table["flux_extincted"]*table["karl_ext_corr"]
 
 
-    if not "on-the-fly":
+    if not "on-the-fly" in opts.compl_model:
         datevobs = None
     else:
         datevobs = table["datevobs"]
@@ -616,7 +662,7 @@ def generate_catalogue(args = None):
     # Just output detected number 
     if opts.nsrc_only:
        
-        if not "sencubes" in opts.mode or "lognorm" in opts.mode:
+        if not "sencubes" in opts.input_model or "lognorm" in opts.input_mode:
             print("WARNING: NSRC mode only tested for randoms!")
 
         with open(opts.outname, "w") as fp:
