@@ -85,6 +85,7 @@ def generate_rands_with_overlaps(survey, badshots, datevobs, id_, z,
             # Cut stuff closer to other shot
             # XXX Issue with stuff perfectly on borders!
             closest = r2 < ro2
+
             ra = ra[closest]
             dec = dec[closest]
             r2 = r2[closest]
@@ -102,7 +103,9 @@ def generate_rands_with_overlaps(survey, badshots, datevobs, id_, z,
     t["r"] = sqrt(r2)
     t["z"] = z
     t["z_realspace_true"] = z_realspace_true
-    t["datevobs"] = datevobs
+
+    if len(t) > 0:
+        t["datevobs"] = datevobs
 
     return t, other_shots[selshots]
 

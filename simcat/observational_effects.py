@@ -62,7 +62,7 @@ class Completeness(ABC):
         pass
  
     @abstractmethod
-    def mock_detection_run(self, ra, dec, wavelength, flux, datevobs=None):
+    def mock_detection_run(self, ra, dec, wavelength, flux, datevobs=None, linewidths=None):
         """
         Parameters
         ----------
@@ -134,7 +134,8 @@ class OnTheFlyCompleteness():
         self.nsigma = nsigma
         self.flim_model = flim_model
 
-    def mock_detection_run(self, ra, dec, wavelength, flux, datevobs=None):
+    def mock_detection_run(self, ra, dec, wavelength, flux, 
+                           datevobs=None, linewidths = None):
         """
         Parameters
         ----------
@@ -163,6 +164,7 @@ class OnTheFlyCompleteness():
             true completeness of the source
         """
         std = -999.*ones(len(ra))
+        norm = ones(len(ra))
         det = array([False]*len(ra))
         compl = -999.*ones(len(ra))
         amp = array(["00000000000_0_multi_000_000_000_LU_000"]*len(ra))
@@ -175,17 +177,19 @@ class OnTheFlyCompleteness():
             sel = (dvo == datevobs)
             ssens = ShotSensitivity(dvo, flim_model=self.flim_model) 
 
-            std[sel], amp[sel] = ssens.get_f50(ra[sel], dec[sel], wavelength[sel], self.nsigma, 
-                                               return_amp = True, direct_sigmas = True)
+            std[sel], norm[sel], amp[sel] = ssens.get_f50(ra[sel], dec[sel], wavelength[sel], self.nsigma, 
+                                                          return_amp = True, direct_sigmas = True)
 
-            f50s = ssens.f50_from_noise(std[sel], wavelength[sel], self.nsigma) 
+            f50s = ssens.f50_from_noise(std[sel], wavelength[sel], self.nsigma, linewidth = linewidths[sel]) 
             compl[sel] = ssens.return_completeness(flux[sel], ra[sel], dec[sel], wavelength[sel],
                                                    self.nsigma, f50s=f50s)
             det[sel] = compl[sel] > nr.uniform(0.0000001, 0.9999999, size=len(ra[sel]))
 
         line = flux + std*nr.normal(size=len(ra))
 
-        return line, std, det, compl, amp, None
+        ssens.close()
+        # XXX std will be wrong for different linewidths, so the flux errors will be also
+        return line, std, det, compl, amp, None, norm
 
 
 class SensitivityCubeCompleteness(Completeness):
@@ -280,7 +284,7 @@ class SensitivityCubeCompleteness(Completeness):
         det = compl > nr.uniform(0.0000001, 0.9999999, size=len(ra)) 
 
 
-        return flux_noisey, std, det, compl, None, None
+        return flux_noisey, std, det, compl, None, None, None
 
 
 
@@ -494,7 +498,7 @@ class SensitivityHDF5Completeness(Completeness):
                                                                                                          wavelength[sel], 
                                                                                                          fluxes[sel])
 
-        return flux_noisey, std, det, compl, ifuslots, ifuslots_all
+        return flux_noisey, std, det, compl, ifuslots, ifuslots_all, None
 
 
 class SNRCUTCompleteness(Completeness):
@@ -585,7 +589,7 @@ class SNRCUTCompleteness(Completeness):
         compl = gaussian_det_frac(snr, self.nsigma) 
         ifuslots = ["unknown"]*len(snr)
 
-        return flux_noisey, std, det, compl, ifuslots, ifuslots
+        return flux_noisey, std, det, compl, ifuslots, ifuslots, None
 
 
 

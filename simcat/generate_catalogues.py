@@ -9,7 +9,7 @@ AUTHOR: Daniel Farrow
 
 
 """
-
+from os.path import basename
 from numpy import multiply, array, arange, linspace, unique, pi, concatenate, loadtxt
 from numpy.ma import asarray
 import numpy.random as nr
@@ -43,6 +43,7 @@ from simcat.observational_effects import (SNRCUTCompleteness, SensitivityHDF5Com
                                           add_noisy_ew_and_el_estimate, OnTheFlyCompleteness)
 from simcat.extinction_wrapper import extinction_at_position
 from simcat.random_ra_dec import generate_rands_with_overlaps, repeat_in_overlaps
+from simcat.linewidth import LinewidthAssigner
 
 # has to match flim cube size
 IFUSIZE = 62.0
@@ -508,7 +509,10 @@ def generate_catalogue(args = None):
         table, other_shots = generate_rands_with_overlaps(survey_obj, badshots, opts.fname,
                                                           table["ID"], table["z"],
                                                           table["z_realspace_true"])
-
+        if len(table) == 0:
+            print("This shot has no sources closer to it than other shots")
+            print("EMPTY: {:s}".format(basename(opts.outname)))
+            return 0
     else:
         raise Exception("Didn't recognize input type {:s}".format(opts.input_mode))
 
@@ -520,13 +524,18 @@ def generate_catalogue(args = None):
     if len(table) == 0: 
         raise Exception("No objects survived the redshift cut!")
 
-    if "lognorm" in opts.input_mode:
+    # XXX Might always want to do this ???
+    #if True:
+    if "lognorm" in opts.input_mode and not "on-the-fly" in opts.compl_model:
         print("Applying Mangle mask")
         mask_fname = config.get('Simulation', 'mask')
         mangle_bin = config.get('Paths', 'mangle_bin')
         sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, mangle_bin, tmpname=opts.fname + ".txt")
+
+        #XXX also a hack
         table = table[sel2]
-        table["SHOT_NAME"] = polyids
+        # crashes with overlaps
+        #table["SHOT_NAME"] = polyids
 
     if len(table) == 0: 
         raise Exception("No objects survived the mangle mask cut!")
@@ -633,14 +642,16 @@ def generate_catalogue(args = None):
     if "sencubes" or "on-the-fly" in opts.compl_model:
         corr = get_2pt1_extinction_fix()
 
+        # No longer necessary 
         # actually extincted  measurements
-        table["flux_extincted_really"] = table["flux_extincted"]
+        #table["flux_extincted_really"] = table["flux_extincted"]
 
         # these are the measurements with Karl's "correction" applied
         # these values are what should be used with source simulation 
         #  completeness curves
-        table["karl_ext_corr"] = corr(lambda_lae*(1.0 + array(table["z"])))
-        table["flux_extincted"] = table["flux_extincted"]*table["karl_ext_corr"]
+        #table["karl_ext_corr"] = corr(lambda_lae*(1.0 + array(table["z"])))
+        #table["flux_extincted"] = table["flux_extincted"]*table["karl_ext_corr"]
+        table["karl_ext_corr"] = 1.0
 
 
     if not "on-the-fly" in opts.compl_model:
@@ -648,13 +659,25 @@ def generate_catalogue(args = None):
     else:
         datevobs = table["datevobs"]
 
+    if config.has_option("LAE_LF", "linewidth_cdf"):
+        lwa = LinewidthAssigner(config.get("LAE_LF", "linewidth_cdf"))
+        linewidths = lwa(len(table))
+        table["linewidths"] = linewidths
+    else:
+        linewidths = None
+
     # the flux errors will be a little off ... 
-    table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det, table["FRACDET"], table["ifu"], ifuslots_all = \
+    table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det, table["FRACDET"], table["ifu"], ifuslots_all, apcor = \
                                               completeness.mock_detection_run(table["ra"], table["dec"],
                                                                               lambda_lae*(1.0 + table["z"]), 
                                                                               table["flux_extincted"], 
-                                                                              datevobs=datevobs)  
-    
+                                                                              datevobs=datevobs,
+                                                                              linewidths=linewidths)  
+
+    if type(apcor) != type(None):
+        table["APCOR"] = apcor
+
+ 
     # Cut to detected sources - without this super slow!!!
     table = table[det]
     #table["detected"] = det
