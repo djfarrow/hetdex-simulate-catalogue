@@ -377,6 +377,8 @@ def setup_l_con_ew_assigners(config, addl_el_names):
 
     line = config.get('Simulation', 'line')
     ew = EquivalentWidthAssigner.from_config(config, line + '_EW')   # Not the one with errors here
+    # XXX hack to get rid of EW evolution effect (!!!)
+    ew = None 
 
     if line == "LAE":
 
@@ -393,10 +395,8 @@ def setup_l_con_ew_assigners(config, addl_el_names):
             zhigh = config.getfloat('Simulation', 'zhigh')
             flim =  config.getfloat('LAE_LF', 'flim')
             print("Ignoring Schechter function parameters and using observed LF")     
-            ObservedLFAssigner(fn, flim, zlow, zhigh) 
+            lassigner = ObservedLFAssigner(fn, flim, zlow, zhigh, ew_assigner=None) 
         else:
-            # XXX hack to get rid of EW evolution effect (!!!)
-            #lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=ew)
             lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=None)
 
     elif line == "OII":
