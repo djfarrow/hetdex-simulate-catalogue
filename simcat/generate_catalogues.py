@@ -35,7 +35,8 @@ from hetdex_api.flux_limits.generate_simulation_inputs import generate_sencube_h
 
 from simcat.mangle import apply_mangle_mask 
 from simcat.redshift_space import add_observed_redshift, generate_redshifts, produce_r_to_z_spline
-from simcat.luminosity_assigner import LuminosityAssigner, generate_luminosities_and_fluxes 
+from simcat.luminosity_assigner import (LuminosityAssigner, generate_luminosities_and_fluxes,
+                                        ObservedLFAssigner) 
 from simcat.continuum_gen import ContinuumGenerator
 from simcat.imaging import ImagingSurvey 
 from simcat.equivalent_width import add_continuum_ew_and_els
@@ -383,11 +384,20 @@ def setup_l_con_ew_assigners(config, addl_el_names):
         rel_strengths = rel_strengths*0.0
         
         # Leung 2016 HPS numbers for colour etc
-        c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=other_els, rel_strengths=rel_strengths)
+        c_gen = ContinuumGenerator(0.1, 0.55, filter_r, filter_z, other_els=other_els, 
+                                   rel_strengths=rel_strengths)
 
-        # XXX hack to get rid of EW evolution effect (!!!)
-        #lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=ew)
-        lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=None)
+        if config.has_option("LAE_LF", "obs_lae_lf"):
+            fn = config.get("LAE_LF", "obs_lae_lf")
+            zlow = config.getfloat('Simulation', 'zlow')
+            zhigh = config.getfloat('Simulation', 'zhigh')
+            flim =  config.getfloat('LAE_LF', 'flim')
+            print("Ignoring Schechter function parameters and using observed LF")     
+            ObservedLFAssigner(fn, flim, zlow, zhigh) 
+        else:
+            # XXX hack to get rid of EW evolution effect (!!!)
+            #lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=ew)
+            lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=None)
 
     elif line == "OII":
 

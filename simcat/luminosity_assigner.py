@@ -10,9 +10,10 @@ AUTHOR: Daniel Farrow (MPE)
 from __future__ import (absolute_import, print_function)
 
 import json
+from abc import ABC, abstractmethod
 from scipy.interpolate import interp1d
 from numpy import (linspace, power, log10, trapz, array, digitize, 
-                   cumsum, pi, insert, arange, median, ones, unique)
+                   cumsum, pi, insert, arange, ones, unique)
 import numpy.random as rand
 from astropy.table import Table
 from line_classifier.lfs_ews.luminosity_function import LuminosityFunction 
@@ -20,8 +21,14 @@ from line_classifier.misc.tools import generate_cosmology_from_config
 
 from simcat.extinction_wrapper import extinction_at_position
 
-class LuminosityAssignerABC(object):
+from hetlf.io import load_lfs_from_file
+
+class LuminosityAssignerABC(ABC):
     """
+
+    Abstract base class. Do not call directly,
+    call one of it's children
+
 
     Attributes
     ----------
@@ -29,15 +36,88 @@ class LuminosityAssignerABC(object):
         the redshift bins of the LF
     flim : float
         hard flux limit to cut at  
-    n_function : callable
-        return the the n at
-        an input redshist
-    ew_assinger : callable
+    ew_assigner : callable
         Return the fraction below
         some EW cut (optional, set
         to None to not use)
-
+    iclfs : 2D array
+        the cumulative LFs of the
+        luminosity functions in
+        z bins
+    n_function : callable
+        return the number density
+        versus redshift
+    schechter : bool 
+        True if the LF is a Schechter
+        function. False otherwise
     """
+
+    @abstractmethod
+    def return_lf_at_z(z):
+        pass
+
+    @abstractmethod
+    def return_lmin_at_z(z):
+        pass
+
+    @abstractmethod
+    def return_lmax_at_z(z):
+        pass
+
+
+    def _compute_iclfs(self):
+        """
+        Integrate the luminosity functions
+        to create and array of cumulative 
+        luminosity functions
+        This ignores any L* factors as fixed 
+        in redshift bins. Saves the inverse clf (iclf): 
+        a function to map a number between 0 and 1 
+        to a luminosity
+
+        """
+        self.iclfs = []
+
+        for z in self.zbin_cens:
+            lf = self.return_lf_at_z(z)
+            Lmin = self.return_lmin_at_z(z)
+            Lmax = self.return_lmax_at_z(z)
+
+            # Bin in log space
+            lbins = power(10, linspace(log10(Lmin),
+                                       log10(Lmax), self.nlbins))
+            ls = lf(lbins)
+
+            # Do the Trapezium rule for every element
+            # y_a = [0.999*y1, y1, y2, y3]; ls = [y1, y2, y3]
+            #
+            # Set first phi at zero to be very close to  
+            # minimum to avoid getting luminosities below
+            # Lmin
+            array1 = insert(ls, 0,  log10(Lmin*0.999))
+            # h = [0, h1, h2, h3]
+            hs = insert(lbins[1:] - lbins[:-1], 0, 0.0)
+            # trap1 = (0 + y1)*0, trap2 = (y2 + y1)*h1/2
+            trapzs = (hs/2.0)*(array1[:-1] + ls) 
+            clf = cumsum(trapzs)
+            clf = array(clf)/max(clf)
+
+            # linear only works with lots of bins
+            # lbins_lin = linspace(Lmin, Lmax, self.nlbins)
+            # clf_lin = cumsum(lf(lbins_lin))
+            # clf_lin = array(clf_lin)/max(clf_lin)
+
+            #import matplotlib.pyplot as plt
+            #plt.loglog(lbins, clf, marker="*")
+            #plt.loglog(lbins_lin, clf_lin, marker=".")
+            #plt.show()
+
+
+            # Really extrapolate?
+            #print(clf, lbins)
+            self.iclfs.append(interp1d(clf, lbins, bounds_error=False,
+                              fill_value=0))
+
 
     def n_with_completeness(self, zs, det_frac_v_z=None):
         """
@@ -57,15 +137,15 @@ class LuminosityAssignerABC(object):
         Returns
         -------
         n_per_mpc : float
-            the number of galaxies per Mpc  
+            the number of galaxies per Mpc
 
         """
-        n_per_mpc = self.n_function(zs) 
+        n_per_mpc = self.n_function(zs)
 
         # Apply selection function if passed
         if det_frac_v_z:
             table = Table.read(det_frac_v_z)
-            detfrac_z_func = interp1d(table["redshift"], table["detfrac"], 
+            detfrac_z_func = interp1d(table["redshift"], table["detfrac"],
                                       fill_value=0, bounds_error=False)
             n_per_mpc *= detfrac_z_func(zs)
 
@@ -73,7 +153,7 @@ class LuminosityAssignerABC(object):
 
 
 
-    def return_set_with_correct_ndensity(self, zs, nsim, det_frac_v_z=None, 
+    def return_set_with_correct_ndensity(self, zs, nsim, det_frac_v_z=None,
                                          norm_dens=False):
         """
         Return a logical array which can be used to select rows
@@ -96,14 +176,14 @@ class LuminosityAssignerABC(object):
            as a function of z. If passed, the selection function
            is included when setting the number density, saving
            the user from having to do a full simhetdex run (though no
-           flux dependence on det frac though). Has to wrt the true 
+           flux dependence on det frac though). Has to wrt the true
            redshift
 
         norm_dens : bool (Optional)
            if True do not return set with correct absolute number
            density but instead a set with the correct relative
            number density across redshift. Useful for generating
-           e.g. randoms. If set nsim value is ignored. Default is False. 
+           e.g. randoms. If set nsim value is ignored. Default is False.
            Be careful when using this to set a particular absolute
            density as it takes nsim from the maximum density as sampled
            by the input redshifts. 
@@ -139,7 +219,7 @@ class LuminosityAssignerABC(object):
             print("Maximum density in sim: {:f}".format(max(nsim)))
             print(max(ratios))
             print(zs[ratios > 1.01])
-            raise Exception("Density of objects in input simulation not high enough!") 
+            raise Exception("Density of objects in input simulation not high enough!")
 
         # randomly remove objects to hit target density
         return rand.uniform(low=0.0, high=1.0, size=len(zs)) < ratios
@@ -167,14 +247,24 @@ class LuminosityAssignerABC(object):
         # sort into redshift bins
         indices = digitize(zs, bins=self.zbins)
 
+        if any((zs < self.zbins[0]) | (zs > self.zbins[-1])):
+            print("WARNING! Redshifts out of LF range")
+
         # now assign galaxies in each z slice a luminosity
         # print(len(range(1, len(self.zbins))), len(self.iclfs))
 
         for index in range(1, len(self.zbins) - 1):
             mask = (indices == index)
 
+            self.iclfs[index-1](randn[mask])
+ 
             # grab luminosities from inverse CLFs
             L[mask] = self.iclfs[index-1](randn[mask])
+            #print(min(L[mask]))
+
+
+        if all(L < 0): 
+            raise Exception("Luminosity assignment failed!")
 
 
         return L
@@ -194,7 +284,7 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
     Parameters
     ----------
     Lstar, alpha, phi_stars : floats
-        the luminosity function 
+        the luminosity function
         parameters and different redshifts
     zs : floats
         the redshifts corresponding to the
@@ -217,7 +307,7 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
     zbinsize : float (optional)
         The size of the gaps between the z-bins
         (default 0.002; tested 1% accuracy)
-    NLBINS : int (optional)
+    nlbins : int (optional)
        number of luminosity bins to integrate LF, between Lmin
        and Lmax (default 2000; tested to 1% accuracy)
     ew_assigner : simcat.equivalent_width:EquivalentWidthAssigner
@@ -225,14 +315,15 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
         account for LAEs with EW<20
     """
 
-    def __init__(self, Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo, flim, 
-                 zbinsize=0.002, NLBINS=2000, **kwargs):
+    def __init__(self, Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo, flim,
+                 zbinsize=0.002, nlbins=2000, **kwargs):
 
         # Call init of LuminosityFunction
         super(LuminosityAssigner, self).__init__(Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, 
                                                  cosmo, flim, **kwargs)
 
-        self.NLBINS = NLBINS
+        self.schechter = True
+        self.nlbins = nlbins
         self.zbins = arange(zmin, zmax, zbinsize)
         self.zbin_cens = 0.5*(self.zbins[:-1] + self.zbins[1:])
 
@@ -245,58 +336,25 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
         # setting the correct number density when assigning luminosities
         ns = [self.return_n_at_z(x) for x in self.zbins]
         self.n_function = interp1d(self.zbins, ns, bounds_error=False, fill_value=0.0)
+        self._compute_iclfs()
 
-        # precompute cumulative luminosity functions (clf)
-        # ignore L* factors as fixed in redshift bins
-        # save inverse clf (iclf): a function to map a number between 0 and 1 
-        # to a luminosity
         #import matplotlib.pyplot as plt
-        for z in self.zbin_cens:
-            lf = self.return_lf_at_z(z)
-            Lmin = self.return_lmin_at_z(z)
-            Lmax = self.return_lmax_at_z(z)
-
-            # Bin in log space
-            # if do log space try taking log of L before passing to interp func
-            lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.NLBINS))
-            ls = lf(lbins)
-
-            # Do the Trapezium rule for every element
-            array1 = insert(ls, 0, 0.0) # y_a = [0, y1, y2, y3]; ls = [y1, y2, y3]
-            hs = insert(lbins[1:] - lbins[:-1], 0, 0.0) # h = [0, h1, h2, h3]
-            trapzs = (hs/2.0)*(array1[:-1] + ls) # trap1 = (0 + y1)*0, trap2 = (y2 + y1)*h1/2
-            clf = cumsum(trapzs)
-            clf = array(clf)/max(clf)
-
-            # linear only works with lots of bins
-            # lbins_lin = linspace(Lmin, Lmax, self.NLBINS)
-            # clf_lin = cumsum(lf(lbins_lin))
-            # clf_lin = array(clf_lin)/max(clf_lin)
-
-            #plt.loglog(lbins, clf, marker="*") 
-            #plt.loglog(lbins_lin, clf_lin, marker=".")
-            #plt.show()
-
-            self.iclfs.append(interp1d(clf, lbins, fill_value="extrapolate"))
-            #self.iclfs.append(interp1d(clf, lbins))
-
-
-       # import matplotlib.pyplot as plt
-       # ztest = linspace(0.0, 4.0, 20)
-       # plt.subplot(121)
-       # plt.plot(ztest, self.phi_star_func(ztest))
-       # plt.plot(zs, phi_stars, 'k*')
-       # plt.ylabel(r"$\phi^{*}$", fontsize=25.0)
-       # plt.xlabel("Redshift", fontsize=15.0)
-       # plt.subplot(122)
-       # plt.plot(ztest, self.Lstars_func(ztest)) 
-       # plt.plot(zs, Lstars, 'k*')
-       # plt.ylabel(r"$L^{*}$", fontsize=25.0)
-       # plt.xlabel("Redshift", fontsize=15.0) 
-       # plt.show()
+        # import matplotlib.pyplot as plt
+        # ztest = linspace(0.0, 4.0, 20)
+        # plt.subplot(121)
+        # plt.plot(ztest, self.phi_star_func(ztest))
+        # plt.plot(zs, phi_stars, 'k*')
+        # plt.ylabel(r"$\phi^{*}$", fontsize=25.0)
+        # plt.xlabel("Redshift", fontsize=15.0)
+        # plt.subplot(122)
+        # plt.plot(ztest, self.Lstars_func(ztest))
+        # plt.plot(zs, Lstars, 'k*')
+        # plt.ylabel(r"$L^{*}$", fontsize=25.0)
+        # plt.xlabel("Redshift", fontsize=15.0)
+        # plt.show()
 
     @classmethod
-    def from_config(cls, config, section, lf_h=1.0, **kwargs): 
+    def from_config(cls, config, section, lf_h=1.0, **kwargs):
         """
         Return a LuminosityFunction object based off 
         of information in a config file
@@ -320,7 +378,7 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
         lmin_lf = config.getfloat(section, "lmin_lf")
         flim = config.getfloat(section, "flim")
 
-        cosmo = generate_cosmology_from_config(config) 
+        cosmo = generate_cosmology_from_config(config)
         # Don't want this having units as rlf_h doesn't have any
         lf_h = cosmo.H0.value/100.0
 
@@ -340,12 +398,12 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
             pl_slope = None
             pl_intercept = None
 
-        return cls(Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo, 
+        return cls(Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo,
                    flim, lf_h=lf_h, powerlaw_trans_lum=pl_trans_lum,
                    powerlaw_slopes=pl_slope, powerlaw_intercepts=pl_intercept, 
                    **kwargs)
 
- 
+
 
     def return_n_at_z(self, zin, det_frac_v_z=None):
         """
@@ -368,12 +426,12 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
         Lmin = self.return_lmin_at_z(zin)
         Lmax = self.return_lmax_at_z(zin)
 
-        lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.NLBINS))
+        lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.nlbins))
         lfmod_unnorm = self.return_lf_at_z(zin, normed=False)
         # XXX WONT WORK FOR POWERLAW
         #n_per_mpc = gamma_integral_limits(self.alphas_func(zin) + 1, Lmin/self.Lstars_func(zin), 
         #                                  Lmax/self.Lstars_func(zin))[0]
-        n_per_mpc = trapz(lfmod_unnorm(lbins), x=lbins/self.Lstars_func(zin))        
+        n_per_mpc = trapz(lfmod_unnorm(lbins), x=lbins/self.Lstars_func(zin))
 
         if self.ew_assigner:
             n_per_mpc *= self.ew_assigner.classification_correction(zin)
@@ -385,7 +443,7 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
         """ Return an array of number density versus x """
 
         zrange = linspace(zmin, zmax, bins)
-        xrange_ = self.cosmo.comoving_distance(zrange).value  
+        xrange_ = self.cosmo.comoving_distance(zrange).value
         ns = [self.return_n_at_z(x) for x in zrange]
 
         return xrange_, ns
@@ -406,11 +464,11 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
         z : float
             redshift of object
        """
-        #raise Exception("Deprecated! No idea if this works!")  
+        #raise Exception("Deprecated! No idea if this works!")
 
         larray = []
         for z in zs:
-            lf = self.return_lf_at_z(z, normed=True) 
+            lf = self.return_lf_at_z(z, normed=True)
             lmax = self.return_lmax_at_z(z)
             lmin = self.return_lmin_at_z(z)
 
@@ -426,10 +484,110 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
 
         return array(larray)
 
+class ObservedLFAssigner(LuminosityAssignerABC):
+    """
+    Assign luminosities from a measured
+    LF
+
+    Parameters
+    ----------
+    filename : str
+        a file containing the
+        luminosity function
+    flim : float
+        a hard flux cut to apply
+    zmin, zmax : float
+        the maximum and minimum
+        redshifts to consider
+    zbsize : float
+        the size of redshift bins in 
+        which to compute the 
+        cumulative luminosity functions 
+        for the assignment of 
+        luminosities
+    """
+    def __init__(self, filename, flim, zmin, zmax,
+                 ew_assigner=None, zbinsize=0.002,
+                 nlbins=8000):
+
+        self.schechter = False
+        self.flim = flim
+        self.ew_assigner = ew_assigner
+        self.nlbins = nlbins
+
+        self.Ls, zbins_in, self.phi_2d = load_lfs_from_file(filename)
+        self.lmin = min(self.Ls)
+        self.lmax = max(self.Ls)
+        self.zbins = arange(zmin, zmax, zbinsize)
+        self.zbin_cens = 0.5*(self.zbins[:-1] + self.zbins[1:])
+        self.interp = interp1d(zbins_in, self.phi_2d.T,
+                               fill_value="extrapolate") 
+
+        ns = [self.return_n_at_z(x) for x in self.zbins]
+        self.n_function = interp1d(self.zbins, ns, bounds_error=False, fill_value=0.0)
+        self._compute_iclfs()
+
+    def return_lf_at_z(self, z, normed=False):
+        """
+        Return a a function
+        that returns the phi value
+        given an input luminosity
+
+        """
+        phi_here = self.interp(z)
+        if normed:
+            phi_here /= max(phi_here)
+
+        interp = interp1d(log10(self.Ls), phi_here, 
+                          fill_value=0,
+                          bounds_error=False)
+
+        def positive_capped_interp(L):
+            vals = interp(log10(L))
+            vals[vals < 0] = 0
+            return vals
+
+        return positive_capped_interp
 
 
+    def return_lmin_at_z(self, z):
+        return self.lmin
 
-def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner, 
+    def return_lmax_at_z(self, z):
+        return self.lmax
+
+    def return_n_at_z(self, zin, det_frac_v_z=None):
+        """
+        Return the number density of objects
+        within Lmin and Lmax at a particular redshift
+
+        Parameters
+        ----------
+        zin : float
+            redshift to compute density at
+
+        Returns
+        -------
+        m_per_mpc : float
+            the number density per cubic Mpc for 
+            the H corresponding to the LF
+
+        """
+
+        Lmin = self.return_lmin_at_z(zin)
+        Lmax = self.return_lmax_at_z(zin)
+
+        lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.nlbins))
+        lfmod_unnorm = self.return_lf_at_z(zin, normed=False)
+        n_per_mpc = trapz(lfmod_unnorm(lbins), x=log10(lbins))
+
+        if self.ew_assigner:
+            n_per_mpc *= self.ew_assigner.classification_correction(zin)
+
+        return n_per_mpc
+
+
+def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner,
                                      lambda_, det_frac_z=None, norm_dens=False,
                                      uniflux=False, ids=None):
     """
@@ -472,14 +630,14 @@ def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner,
 
     # Get number with correct ndensity as function of z
     if not uniflux:
-        sel = lassigner.return_set_with_correct_ndensity(z, nsim, norm_dens=norm_dens, 
+        sel = lassigner.return_set_with_correct_ndensity(z, nsim, norm_dens=norm_dens,
                                                          det_frac_v_z=det_frac_z)
 
-        table = table[sel] 
+        table = table[sel]
         ra = ra[sel]
         dec = dec[sel]
         z = z[sel]
-        
+
         if not type(ids) == type(None):
             ids = ids[sel]
 
@@ -502,17 +660,20 @@ def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner,
         else:
             ewcorrs = ones(len(z))
 
-        # XXX need to do this differently
-        lfn = [((lassigner.return_lf_at_z(y)(x))*1.0/lassigner.Lstars_func(y))[0]
-               for y, x in zip(z, table["L"])]
+        table["ew_corr_applied"] = array(ewcorrs)
+
+        # If the LF is a Schechter function include weights here
+        if lassigner.schechter:
+            lfn = [((lassigner.return_lf_at_z(y)(x))*1.0/lassigner.Lstars_func(y))[0]
+                   for y, x in zip(z, table["L"])]
+            table["lf_weight"] = array(lfn)*Ldist*Ldist
+
 
         # n is unform initially
         # number density of a particular L required is phi(L)*(L/L*)
         # but actual density is uniform in flux - at fixed z also in luminosity
         # average weight n z slice has to be equal to n
 
-        table["ew_corr_applied"] = array(ewcorrs)
-        table["lf_weight"] = array(lfn)*Ldist*Ldist
         #table["ndens"] = lassigner.n_with_completeness(z)
         #table["ldist"] = Ldist
 

@@ -10,12 +10,16 @@ AUTHORS: Daniel Farrow 2017 (MPE)
 
 from __future__ import absolute_import, print_function
 
+import os
+import py
 import pytest 
 import matplotlib.pyplot as plt
-from numpy import histogram, log10, linspace, ones, array, power, trapz, sqrt, sum
+from numpy import (histogram, log10, linspace, ones, array, power, 
+                   trapz, sqrt, sum, arange)
 import numpy.random as rand
 from astropy.table import Table
-from simcat.luminosity_assigner import LuminosityAssigner, generate_luminosities_and_fluxes
+from simcat.luminosity_assigner import (LuminosityAssigner, ObservedLFAssigner,
+                                        generate_luminosities_and_fluxes)
 from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
 
 def return_lassigner(config, request):
@@ -23,13 +27,18 @@ def return_lassigner(config, request):
     if request == "oii": 
         return LuminosityAssigner.from_config(config, "OII_LF")
     elif request == "lae":
-        return  LuminosityAssigner.from_config(config, "LAE_LF")
+        return LuminosityAssigner.from_config(config, "LAE_LF")
     elif request == "lae-pl":
-        return  LuminosityAssigner.from_config(config, "LAE_LF_PL")
+        return LuminosityAssigner.from_config(config, "LAE_LF_PL")
+    elif request == "lae-obs":
+        datadir = py.path.local(os.path.dirname(__file__)).join('data')
+        fn = datadir.join("LF_LAE_6.5.fits").strpath
+        return ObservedLFAssigner(fn, 1e-17, 1.88, 3.55)
     else:
         raise Exception("Unrecognized LF type")
 
-@pytest.mark.parametrize("z, lfname", [(1.5, "lae"), (2.5, "lae"), (3.5, "lae"),
+
+@pytest.mark.parametrize("z, lfname", [(1.89, "lae"), (2.5, "lae"), (3.5, "lae"),
                                        (0.05, "oii"), (0.25, "oii"), (0.5, "oii")])
 def test_number_density(config, z, lfname):
     """ 
@@ -57,11 +66,16 @@ def test_number_density(config, z, lfname):
 
 # PL test fails, but not used in any papers
 #@pytest.mark.parametrize("z, lfname", [(1.5, "lae-pl"), (2.5, "lae-pl"), (3.5, "lae-pl"),
+@pytest.mark.parametrize("z, lfname", [(1.89, "lae-obs"), (2.0, "lae-obs"), 
+                                       (2.5, "lae-obs"), (3.5, "lae-obs"),
+                                       (0.05, "oii"), (0.25, "oii"), (0.5, "oii"),
+                                       (1.89, "lae"), (2.5, "lae"), (3.5, "lae")])
+def test_luminosities(config, z, lfname, plot=False):
+    """ 
 
-@pytest.mark.parametrize("z, lfname", [(1.5, "lae"), (2.5, "lae"), (3.5, "lae"),
-                                       (0.05, "oii"), (0.25, "oii"), (0.5, "oii")])
-def test_luminosities(config, z, lfname, plot = False):
-    """ Test luminosity assignment - at fixed z. """
+    Test luminosity assignment - at fixed z. 
+
+    """
  
     lassigner = return_lassigner(config, lfname) 
     lmin = lassigner.return_lmin_at_z(z)
@@ -70,22 +84,26 @@ def test_luminosities(config, z, lfname, plot = False):
     # assign luminosities and measure resultant LF
     zs = z*ones(100000)
     ls = lassigner.random_ls(zs)
-    #ls = lassigner.random_l_rejection_sampling(zs) 
+    # ls = lassigner.random_l_rejection_sampling(zs) 
     print(ls)
 
     # generate luminosity bins
-    nsub = 40 
-    nlbins = 30
+    nsub = 160 
+    nlbins = 60
     log_lbins = linspace(log10(1.05*lmin), log10(lmax), nlbins)
     log_lbins_for_int = linspace(log10(lmin), log10(lmax), (nlbins - 1)*nsub) 
     log_bin_cens = 0.5*(power(10, log_lbins[1:]) + power(10, log_lbins[:-1]))
     lbsize = power(10, log_lbins[1:]) - power(10, log_lbins[:-1])
     hist = histogram(log10(ls), bins=log_lbins)[0]
 
-    lf_norm = lbsize*max(hist/lbsize)
+    # Scale so at maximum of histogram
+    # LF = 1
+    hist_max = max(hist)
+    maxindex = arange(len(log_bin_cens), dtype="int")[abs(hist_max - hist) < 1e-10]
+    lf_norm = lbsize*hist_max/lbsize[maxindex]
     lf = 1.0*hist/lf_norm
     err = sqrt(1.0*hist)
-    err[hist == 0] = 1e6 # big error for empty hist  
+    err[hist < 1] = 1e6 # big error for bins with no sources
     lf_err = err/lf_norm
  
     # get model LF for this redshift integrate within
@@ -94,33 +112,38 @@ def test_luminosities(config, z, lfname, plot = False):
     lfmod_vals_all = lfmod(power(10, log_lbins_for_int))
     lfmod_vals = lfmod_vals_all.reshape(nlbins - 1, nsub)
     lfmod_vals = sum(lfmod_vals, axis=1)
-    lfmod_vals /= max(lfmod_vals)
-
-    if plot:
-        #log_lf_err_low = [log10(x) - log10(x -y) for x, y in zip(lf, 10.0*lf_err)]
-        #log_lf_err_high = [log10(x + y) - log10(x) for x, y in zip(lf, 10.0*lf_err)]
-        #plt.errorbar(log10(log_bin_cens), log10(lf), yerr=[log_lf_err_low, log_lf_err_high])
-        plt.title(lfname)
-        plt.errorbar(log_bin_cens, lf, yerr=10.0*lf_err, label="Output Luminosities")
-        plt.plot(log_bin_cens, lfmod_vals, 'r-', label="Input Model")
-        plt.yscale("log")
-        plt.xscale("log")
-        plt.ylim(1e-9, 10)
-        plt.xlabel("Luminosity", fontsize=15.0)
-        plt.ylabel("Normalized number", fontsize=15.0)
-        plt.legend(frameon=False)
-        plt.show()
+    lfmod_vals /= lfmod_vals[maxindex]
 
     diff = abs(lf - lfmod_vals)
 
+    if plot:
+        plt.title(lfname + "   z={:3.2f}".format(z))
+        plt.errorbar(log_bin_cens, lf, yerr=lf_err, label="Output Luminosities")
+        plt.plot(log_bin_cens, lfmod_vals, 'r--', label="Input Model")
+        plt.yscale("log")
+        plt.xscale("log")
+        plt.ylim(1e-7, 10)
+        plt.xlabel("Luminosity (erg/s)", fontsize=15.0)
+        plt.ylabel("Normalized number", fontsize=15.0)
+
+        for L in log_bin_cens[diff > 30.0*lf_err]:
+            plt.axvline(L, color="r", linestyle=":")
+
+        plt.legend(frameon=False, loc="best")
+        plt.tight_layout()
+        plt.show()
+
+
     print("Differences:")
-    print(diff)
-    print(20.0*lf_err)
-    print("Which are bigger than 20* the error:")
-    print(diff > 20.0*lf_err)
+    print(lf[diff > 30.0*lf_err])
+    print(lfmod_vals[diff > 30.0*lf_err])
+    print(30.0*lf_err[diff > 30.0*lf_err])
+    print(hist[diff > 30.0*lf_err])
+    print("Which are bigger than 30* the error:")
+    #print(diff > 30.0*lf_err)
 
     # ensure all bins with 20-sigma 
-    assert all(diff < 20.0*lf_err)
+    assert all(diff < 30.0*lf_err)
 
 
 # The expected answers here are the expected n-density
@@ -143,7 +166,9 @@ def test_lf_ew_interface(config, z, ans):
   
     assert abs(n_plus_ew_corr/n - ans) < 0.02
 
-@pytest.mark.parametrize("lfname, zlims", [("lae", [1.9, 3.5]), ("oii", [0.05, 0.5])])
+@pytest.mark.parametrize("lfname, zlims", [("lae-obs", [1.9, 3.5]), 
+                                           ("oii", [0.05, 0.5]), 
+                                           ("lae", [1.9, 3.5])])
 def test_generate_luminosities_and_fluxes(config, cosmo, lfname, zlims):
     """
     Just test this runs. Hopefully the
