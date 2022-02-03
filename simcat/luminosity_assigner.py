@@ -13,7 +13,7 @@ import json
 from abc import ABC, abstractmethod
 from scipy.interpolate import interp1d
 from numpy import (linspace, power, log10, trapz, array, digitize, 
-                   cumsum, pi, insert, arange, ones, unique)
+                   cumsum, pi, insert, arange, ones, unique, log)
 import numpy.random as rand
 from astropy.table import Table
 from line_classifier.lfs_ews.luminosity_function import LuminosityFunction 
@@ -487,7 +487,8 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
 class ObservedLFAssigner(LuminosityAssignerABC):
     """
     Assign luminosities from a measured
-    LF
+    LF. Measured LF should be dN/dlog10L
+    (NOT dN/dL)
 
     Parameters
     ----------
@@ -514,8 +515,13 @@ class ObservedLFAssigner(LuminosityAssignerABC):
         self.flim = flim
         self.ew_assigner = ew_assigner
         self.nlbins = nlbins
+ 
+        # include for compatibility
+        self.Lstars_func = lambda x : 1.0
 
         self.Ls, zbins_in, self.phi_2d = load_lfs_from_file(filename)
+
+        self.phi_2d[self.phi_2d < 1e-100] = 1e-20
         self.lmin = min(self.Ls)
         self.lmax = max(self.Ls)
         self.zbins = arange(zmin, zmax, zbinsize)
@@ -534,7 +540,9 @@ class ObservedLFAssigner(LuminosityAssignerABC):
         given an input luminosity
 
         """
-        phi_here = self.interp(z)
+        # convert from dN/dlog10L to dN/dL
+        phi_here = self.interp(z)/(self.Ls*log(10))
+
         if normed:
             phi_here /= max(phi_here)
 
@@ -579,7 +587,7 @@ class ObservedLFAssigner(LuminosityAssignerABC):
 
         lbins = power(10, linspace(log10(Lmin), log10(Lmax), self.nlbins))
         lfmod_unnorm = self.return_lf_at_z(zin, normed=False)
-        n_per_mpc = trapz(lfmod_unnorm(lbins), x=log10(lbins))
+        n_per_mpc = trapz(lfmod_unnorm(lbins), x=lbins)
 
         if self.ew_assigner:
             n_per_mpc *= self.ew_assigner.classification_correction(zin)

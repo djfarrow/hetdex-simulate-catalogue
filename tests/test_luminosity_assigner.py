@@ -74,6 +74,7 @@ def test_luminosities(config, z, lfname, plot=False):
     """ 
 
     Test luminosity assignment - at fixed z. 
+    Plot dn/dL in log-log space
 
     """
  
@@ -85,7 +86,6 @@ def test_luminosities(config, z, lfname, plot=False):
     zs = z*ones(100000)
     ls = lassigner.random_ls(zs)
     # ls = lassigner.random_l_rejection_sampling(zs) 
-    print(ls)
 
     # generate luminosity bins
     nsub = 160 
@@ -108,8 +108,9 @@ def test_luminosities(config, z, lfname, plot=False):
  
     # get model LF for this redshift integrate within
     # bins to get better accuracy
+    lstar = lassigner.Lstars_func(z)
     lfmod = lassigner.return_lf_at_z(z, normed=True)
-    lfmod_vals_all = lfmod(power(10, log_lbins_for_int))
+    lfmod_vals_all = lfmod(power(10, log_lbins_for_int))/lstar
     lfmod_vals = lfmod_vals_all.reshape(nlbins - 1, nsub)
     lfmod_vals = sum(lfmod_vals, axis=1)
     lfmod_vals /= lfmod_vals[maxindex]
@@ -120,6 +121,7 @@ def test_luminosities(config, z, lfname, plot=False):
         plt.title(lfname + "   z={:3.2f}".format(z))
         plt.errorbar(log_bin_cens, lf, yerr=lf_err, label="Output Luminosities")
         plt.plot(log_bin_cens, lfmod_vals, 'r--', label="Input Model")
+
         plt.yscale("log")
         plt.xscale("log")
         plt.ylim(1e-7, 10)
