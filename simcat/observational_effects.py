@@ -188,7 +188,7 @@ class OnTheFlyCompleteness():
         line = flux + std*nr.normal(size=len(ra))
 
         ssens.close()
-        # XXX std will be wrong for different linewidths, so the flux errors will be also
+        # XXX std is scaled to the linewidths, so the flux errors might be off
         return line, std, det, compl, amp, None, norm
 
 

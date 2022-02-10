@@ -506,6 +506,11 @@ def generate_catalogue(args = None):
         cfg = HDRconfig(survey="hdr2.1")
         badshots = loadtxt(cfg.badshot)
 
+        shotlist = []
+        with open(config.get("General", "shot_list"), 'r') as fp:
+            for line in fp:
+                shotlist.append(line.strip())
+
         nsrc, ndens_true = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, 
                                              opts.mult, cube_size=1140)
 
@@ -516,7 +521,8 @@ def generate_catalogue(args = None):
         table = Table()
         table["ID"] = arange(nsrc)
         table = add_redshifts_to_table(config, table, cosmo)
-        table, other_shots = generate_rands_with_overlaps(survey_obj, badshots, opts.fname,
+        table, other_shots = generate_rands_with_overlaps(survey_obj, shotlist,
+                                                          badshots, opts.fname,
                                                           table["ID"], table["z"],
                                                           table["z_realspace_true"])
         if len(table) == 0:
