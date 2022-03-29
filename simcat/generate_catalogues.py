@@ -83,7 +83,7 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult,
     lambda_lae = config.getfloat("wavelengths", "LAE")
     zlow = (zlow + 1.)*lambda_lae/lambda_ - 1.0
     zhigh = (zhigh + 1.)*lambda_lae/lambda_ - 1.0
- 
+
     zs = linspace(zlow, zhigh, 100000)
  
     # Density per Mpc
@@ -344,7 +344,7 @@ def read_donghuis_hdf_mocks(filename):
     return table
 
 
-def setup_l_con_ew_assigners(config, addl_el_names):
+def setup_l_con_ew_assigners(config, cosmo, addl_el_names):
     """
     Setup the continuum, luminosity and EW 
     assigners
@@ -353,6 +353,9 @@ def setup_l_con_ew_assigners(config, addl_el_names):
     ----------
     config : 
         the configuration object
+    cosmo : astropy.cosmology
+        an object containing the cosmology
+        for the observed LF assigner
     addl_el_names : list
         list of emission lines to include
 
@@ -395,14 +398,30 @@ def setup_l_con_ew_assigners(config, addl_el_names):
             zhigh = config.getfloat('Simulation', 'zhigh')
             flim =  config.getfloat('LAE_LF', 'flim')
             print("Ignoring Schechter function parameters and using observed LF")     
-            lassigner = ObservedLFAssigner(fn, flim, zlow, zhigh, ew_assigner=None) 
+            lassigner = ObservedLFAssigner(fn, cosmo, flim, zlow, 
+                                           zhigh, ew_assigner=None) 
         else:
             lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=None)
 
     elif line == "OII":
 
-        # Don't pass EW assigner to OII code, so we don't correct for ew<20A
-        lassigner = LuminosityAssigner.from_config(config, "OII_LF")
+        if config.has_option("OII_LF", "obs_oii_lf"):
+
+            fn = config.get("OII_LF", "obs_oii_lf")
+
+            zlow = config.getfloat('Simulation', 'zlow')
+            zhigh = config.getfloat('Simulation', 'zhigh')
+            lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
+            lambda_lae = config.getfloat("wavelengths", "LAE")
+            zlow = (zlow + 1.)*lambda_lae/lambda_ - 1.0
+            zhigh = (zhigh + 1.)*lambda_lae/lambda_ - 1.0
+
+            flim =  config.getfloat('LAE_LF', 'flim')
+            print("Ignoring Schechter function parameters and using observed LF")     
+            lassigner = ObservedLFAssigner(fn, cosmo, flim, zlow, 
+                                           zhigh, ew_assigner=None) 
+        else:
+            lassigner = LuminosityAssigner.from_config(config, "OII_LF", ew_assigner=None)
 
         # Leung 2016 HPS numbers
         c_gen = ContinuumGenerator(0.53, 0.28, filter_r, filter_z, other_els=other_els, rel_strengths=rel_strengths) 
@@ -462,7 +481,7 @@ def generate_catalogue(args = None):
     # get the various tools to assign luminosities and fluxes
     cosmo = generate_cosmology_from_config(config)
     addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"] 
-    lassigner, c_gen, ew = setup_l_con_ew_assigners(config, addl_el_names)
+    lassigner, c_gen, ew = setup_l_con_ew_assigners(config, cosmo, addl_el_names)
 
     zlow = config.getfloat('Simulation', 'zlow') 
     zhigh = config.getfloat('Simulation', 'zhigh')
@@ -675,8 +694,10 @@ def generate_catalogue(args = None):
     else:
         datevobs = table["datevobs"]
 
-    if config.has_option("LAE_LF", "linewidth_cdf"):
-        lwa = LinewidthAssigner(config.get("LAE_LF", "linewidth_cdf"))
+    line_name = config.get("Simulation", "line")
+    lf_sect = "{:s}_LF".format(line_name)
+    if config.has_option(lf_sect, "linewidth_cdf"):
+        lwa = LinewidthAssigner(config.get(lf_sect, "linewidth_cdf"))
         linewidths = lwa(len(table))
         table["linewidths"] = linewidths
     else:

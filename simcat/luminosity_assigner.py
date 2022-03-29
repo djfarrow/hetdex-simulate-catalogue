@@ -269,6 +269,16 @@ class LuminosityAssignerABC(ABC):
 
         return L
 
+    def return_n_x_arrays(self, zmin, zmax, bins=1000):
+        """ Return an array of number density versus x """
+
+        zrange = linspace(zmin, zmax, bins)
+        xrange_ = self.cosmo.comoving_distance(zrange).value
+        ns = [self.return_n_at_z(x) for x in zrange]
+
+        return xrange_, ns
+
+
 
 class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
     """
@@ -439,17 +449,6 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
         return n_per_mpc
 
 
-    def return_n_x_arrays(self, zmin, zmax, bins=1000):
-        """ Return an array of number density versus x """
-
-        zrange = linspace(zmin, zmax, bins)
-        xrange_ = self.cosmo.comoving_distance(zrange).value
-        ns = [self.return_n_at_z(x) for x in zrange]
-
-        return xrange_, ns
-
-
-
     def random_l_rejection_sampling(self, zs):
         """
         Generate a luminosities sampled from given LFs.
@@ -507,7 +506,7 @@ class ObservedLFAssigner(LuminosityAssignerABC):
         for the assignment of 
         luminosities
     """
-    def __init__(self, filename, flim, zmin, zmax,
+    def __init__(self, filename, cosmo, flim, zmin, zmax,
                  ew_assigner=None, zbinsize=0.002,
                  nlbins=8000):
 
@@ -515,6 +514,7 @@ class ObservedLFAssigner(LuminosityAssignerABC):
         self.flim = flim
         self.ew_assigner = ew_assigner
         self.nlbins = nlbins
+        self.cosmo = cosmo
  
         # include for compatibility
         self.Lstars_func = lambda x : 1.0
