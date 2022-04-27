@@ -48,6 +48,7 @@ from simcat.linewidth import LinewidthAssigner
 
 # has to match flim cube size
 IFUSIZE = 62.0
+RELEASE = "hdr3"
 
 def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult, 
                       cube_size=IFUSIZE):
@@ -507,7 +508,7 @@ def generate_catalogue(args = None):
         # do this to avoid downsampling to LF normalisation
         ndens = None
         print("Adding {:f} in {:f}x{:f} region".format(nsrc, IFUSIZE, IFUSIZE))
-        survey_obj = Survey(survey="hdr2.1")
+        survey_obj = Survey(survey=RELEASE)
         shot = survey_obj[survey_obj.datevobs == opts.fname]
         print("Running from Survey class.")
         mock_sencube_hdf = generate_sencube_hdf(shot.datevobs[0], shot.ra[0], 
@@ -521,8 +522,8 @@ def generate_catalogue(args = None):
         ndens = None
     elif opts.input_mode == "on-the-fly":
 
-        survey_obj = Survey(survey="hdr2.1")
-        cfg = HDRconfig(survey="hdr2.1")
+        survey_obj = Survey(survey=RELEASE)
+        cfg = HDRconfig(survey=RELEASE)
         badshots = loadtxt(cfg.badshot)
 
         shotlist = []
@@ -718,6 +719,8 @@ def generate_catalogue(args = None):
     # Cut to detected sources - without this super slow!!!
     table = table[det]
     #table["detected"] = det
+    # But remove masked regions
+    # table = table[table["FLUX_ERR_EXT"] < 998] 
 
     # Just output detected number 
     if opts.nsrc_only:
