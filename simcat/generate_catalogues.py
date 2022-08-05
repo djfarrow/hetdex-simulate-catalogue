@@ -1,17 +1,18 @@
 """
 
 Tools and commands to generate catalogues that
-include observational effects. Inputs can
-be from a lognormal simulation, or not
-need any output or whatever.
+include observational effects. Can either use
+existing catalogues as input (e.g. lognormals)
+or generate random points.
 
-AUTHOR: Daniel Farrow
+AUTHOR: Daniel Farrow (2021; 2022; MPE/USM)
 
 
 """
 from os.path import basename
 from numpy import multiply, array, arange, linspace, unique, pi, concatenate, loadtxt
 from numpy.ma import asarray
+import json
 import numpy.random as nr
 import argparse
 from configparser import ConfigParser
@@ -43,7 +44,7 @@ from simcat.equivalent_width import add_continuum_ew_and_els
 from simcat.observational_effects import (SNRCUTCompleteness, SensitivityHDF5Completeness, 
                                           add_noisy_ew_and_el_estimate, OnTheFlyCompleteness)
 from simcat.extinction_wrapper import extinction_at_position
-from simcat.random_ra_dec import generate_rands_with_overlaps, repeat_in_overlaps
+from simcat.random_ra_dec import shot_voronoi_for_overlaps, repeat_in_overlaps
 from simcat.linewidth import LinewidthAssigner
 
 # has to match flim cube size
@@ -62,11 +63,19 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult,
     Parameters
     ----------
     lassigner : LuminosityAssigner
-        to compute the required densities
+        to compute the required densities.
+        Must use same cosmology and
+        h as the cosmo object
+    config : configparser:ConfigParser 
+        config containing wavelengths
+        of the LAE and OII emission
+        lines
     cosmo :
-        astropy cosmology object
+        astropy cosmology object to
+        compute volumes
     zlow, zhigh : float
-        the redshift range
+        the redshift range (always
+        if LAE redshifts)
     mult : float
         a multiplier for the actual density
 
@@ -75,7 +84,6 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult,
     nsrc : int
         number of sources per IFU
     """
-    # XXX Update cube size when it changes
     # Fraction of sky in a cube
     skyfrac_ifu = cube_size*cube_size/(3600.0*3600.0*41252.96124941928) 
 
@@ -88,7 +96,7 @@ def compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, mult,
     zs = linspace(zlow, zhigh, 100000)
  
     # Density per Mpc
-    maximum_dens = max(lassigner.n_with_completeness(zs))    
+    maximum_dens = max(lassigner.n_with_completeness(zs))  
     vol_in_mpc = cosmo.comoving_volume(zhigh) - cosmo.comoving_volume(zlow) 
 
     # Sanity check stuff
@@ -264,8 +272,9 @@ def read_lognormal_sim(filename, config, h=1.0, old_input=False, fracgals=1.0):
     config : configparser
         a configuration object
     h : float
-        H0/100 - only used if
-        old_input = True
+        H0/100 - used to scale the
+        h-units of the lognormal
+        simulation to Mpc units
     old_input : bool
         if True assume input is old
         style catalogues (closer to
@@ -325,30 +334,17 @@ def read_lognormal_sim(filename, config, h=1.0, old_input=False, fracgals=1.0):
 
     print("Adding redshifts")
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line"))
-    #print(table["z"][1:10])
     add_observed_redshift(table, config, lambda_=lambda_)
-    #print(table["z_realspace_true"][1:10])
 
     return table
  
-def read_donghuis_hdf_mocks(filename):
-
-    t = open_file(filename)
-    table = Table()
-    table["ra"] = t.root.mock.data[0] 
-    table["dec"] = t.root.mock.data[1]
-    table["L"] = t.root.mock.data[2]
-    table["EW"] = t.root.mock.data[3]
-    table["z_realspace_true"] = t.root.mock.data[4]
-    table["z"] = t.root.mock.data[5]
-
-    return table
-
 
 def setup_l_con_ew_assigners(config, cosmo, addl_el_names):
     """
     Setup the continuum, luminosity and EW 
-    assigners
+    assigners. Not at the moment it's hard
+    coded that no EW correction factor is 
+    applied to the luminosity functions.
 
     Parameters
     ----------
@@ -381,8 +377,6 @@ def setup_l_con_ew_assigners(config, cosmo, addl_el_names):
 
     line = config.get('Simulation', 'line')
     ew = EquivalentWidthAssigner.from_config(config, line + '_EW')   # Not the one with errors here
-    # XXX hack to get rid of EW evolution effect (!!!)
-    ew = None 
 
     if line == "LAE":
 
@@ -399,10 +393,11 @@ def setup_l_con_ew_assigners(config, cosmo, addl_el_names):
             zhigh = config.getfloat('Simulation', 'zhigh')
             flim =  config.getfloat('LAE_LF', 'flim')
             print("Ignoring Schechter function parameters and using observed LF")     
-            lassigner = ObservedLFAssigner(fn, cosmo, flim, zlow, 
+            lassigner = ObservedLFAssigner(fn, flim, zlow, 
                                            zhigh, ew_assigner=None) 
         else:
-            lassigner = LuminosityAssigner.from_config(config, "LAE_LF", ew_assigner=None)
+            lassigner = LuminosityAssigner.from_config(config, "LAE_LF", 
+                            ew_assigner=None)
 
     elif line == "OII":
 
@@ -419,13 +414,15 @@ def setup_l_con_ew_assigners(config, cosmo, addl_el_names):
 
             flim =  config.getfloat('LAE_LF', 'flim')
             print("Ignoring Schechter function parameters and using observed LF")     
-            lassigner = ObservedLFAssigner(fn, cosmo, flim, zlow, 
-                                           zhigh, ew_assigner=None) 
+            lassigner = ObservedLFAssigner(fn, flim, zlow, 
+                                           zhigh, ew_assigner=None)
         else:
-            lassigner = LuminosityAssigner.from_config(config, "OII_LF", ew_assigner=None)
+            lassigner = LuminosityAssigner.from_config(config, "OII_LF", 
+                                                       ew_assigner=None)
 
         # Leung 2016 HPS numbers
-        c_gen = ContinuumGenerator(0.53, 0.28, filter_r, filter_z, other_els=other_els, rel_strengths=rel_strengths) 
+        c_gen = ContinuumGenerator(0.53, 0.28, filter_r, filter_z, 
+                                   other_els=other_els, rel_strengths=rel_strengths) 
 
  
     # Add g-filter
@@ -433,12 +430,40 @@ def setup_l_con_ew_assigners(config, cosmo, addl_el_names):
 
     return lassigner, c_gen, ew
 
+def return_shotlist(config):
+    """
+    Return the list of shots in the full
+    survey we're simulating, by reading
+    a file from the config. This is needed
+    to do the Voronoi on the shots to 
+    avoid different runs of the code assigning
+    different luminosities to the same
+    overlapping sources.
+
+    Parameters
+    ----------
+
+    config : configparser
+        a configuration object
+ 
+
+    Returns
+    -------
+    shotlist : list 
+        a list of shots
+
+    """
+    shotlist = []
+    with open(config.get("General", "shot_list"), 'r') as fp:
+        for line in fp:
+            shotlist.append(line.strip())
+    return shotlist
 
 
 def generate_catalogue(args = None):
 
     # command line options
-    parser = argparse.ArgumentParser(description="Process the new version of the lognormal catalogue")
+    parser = argparse.ArgumentParser(description="Generate catalogues with flux limits and source properties.")
     parser.add_argument("config_file", type=str, help="Config file")
     parser.add_argument("fname", type=str, help="Input file name (or datevshot str for sim inputs)")
     parser.add_argument("outname", type=str, help="Output file name (or folder name for sim inputs)")
@@ -456,7 +481,7 @@ def generate_catalogue(args = None):
                         help="The type of completeness model")
     parser.add_argument('--datevobs', type=str, help="Specify datevobs for on-the-fly completeness model. If None, try to read from table",
                         default=None)
-    parser.add_argument('--old_input', action='store_true', help="Compatibility mode with old style input")
+    parser.add_argument('--old_input', action='store_true', help="Compatibility mode with lognormal style input from the unmodified code")
     parser.add_argument('--extended_output', action='store_true', help="Output extended debug information for the Bayesian estimator")
     parser.add_argument('--fracgals', type=float, help="Fraction of galaxies to use (i.e. randomly downsample) default=1.0 (i.e. all)", 
                         default=1.0)
@@ -474,13 +499,18 @@ def generate_catalogue(args = None):
 
     # Set up imaging survey to add realistic noise
     im_survey = ImagingSurvey()
+ 
+    # We usually need these
+    survey_obj = Survey(survey=RELEASE)
+    cfg = HDRconfig(survey=RELEASE)
 
     # work out wavelength and select luminosity function based on line 
-    h = 1.0 # everything in h=1 units 
     line = config.get('Simulation', 'line')
  
     # get the various tools to assign luminosities and fluxes
     cosmo = generate_cosmology_from_config(config)
+    h = cosmo.h # everything in units without h (e.g. Mpc etc.) 
+
     addl_el_names = ["NeIII", "H_beta", "OIII4959", "OIII5007"] 
     lassigner, c_gen, ew = setup_l_con_ew_assigners(config, cosmo, addl_el_names)
 
@@ -490,7 +520,14 @@ def generate_catalogue(args = None):
     # Read in the catalogue
     print("Reading from file or generating sources")
     if opts.input_mode == "lognorm":
-        table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, fracgals=opts.fracgals)
+        table = read_lognormal_sim(opts.fname, config, h=h,  old_input=opts.old_input, 
+                                   fracgals=opts.fracgals)
+        badshots = loadtxt(cfg.badshot)
+        shotlist = return_shotlist(config)
+        table, other_shots = shot_voronoi_for_overlaps(survey_obj, shotlist,
+                                                       badshots, opts.datevobs,
+                                                       None, None,
+                                                       None, table=table)
         ndens = table["ndens"]
     elif opts.input_mode == "ransack":
         table = read_ransack_file(opts.fname, config, cosmo)
@@ -508,7 +545,6 @@ def generate_catalogue(args = None):
         # do this to avoid downsampling to LF normalisation
         ndens = None
         print("Adding {:f} in {:f}x{:f} region".format(nsrc, IFUSIZE, IFUSIZE))
-        survey_obj = Survey(survey=RELEASE)
         shot = survey_obj[survey_obj.datevobs == opts.fname]
         print("Running from Survey class.")
         mock_sencube_hdf = generate_sencube_hdf(shot.datevobs[0], shot.ra[0], 
@@ -517,20 +553,10 @@ def generate_catalogue(args = None):
         table = randoms_from_hdf_scubes(mock_sencube_hdf, config, cosmo, 
                                         nsrc, file_opened=True) 
         table["field"] = opts.fname
-    elif opts.input_mode == "mock":
-        table = read_donghuis_hdf_mocks(opts.fname) 
-        ndens = None
     elif opts.input_mode == "on-the-fly":
 
-        survey_obj = Survey(survey=RELEASE)
-        cfg = HDRconfig(survey=RELEASE)
         badshots = loadtxt(cfg.badshot)
-
-        shotlist = []
-        with open(config.get("General", "shot_list"), 'r') as fp:
-            for line in fp:
-                shotlist.append(line.strip())
-
+        shotlist = return_shotlist(config)
         nsrc, ndens_true = compute_n_per_ifu(lassigner, config, cosmo, zlow, zhigh, 
                                              opts.mult, cube_size=1140)
 
@@ -541,10 +567,10 @@ def generate_catalogue(args = None):
         table = Table()
         table["ID"] = arange(nsrc)
         table = add_redshifts_to_table(config, table, cosmo)
-        table, other_shots = generate_rands_with_overlaps(survey_obj, shotlist,
-                                                          badshots, opts.fname,
-                                                          table["ID"], table["z"],
-                                                          table["z_realspace_true"])
+        table, other_shots = shot_voronoi_for_overlaps(survey_obj, shotlist,
+                                                       badshots, opts.fname,
+                                                       table["ID"], table["z"],
+                                                       table["z_realspace_true"])
         if len(table) == 0:
             print("This shot has no sources closer to it than other shots")
             print("EMPTY: {:s}".format(basename(opts.outname)))
@@ -560,18 +586,15 @@ def generate_catalogue(args = None):
     if len(table) == 0: 
         raise Exception("No objects survived the redshift cut!")
 
-    # XXX Might always want to do this ???
-    #if True:
     if "lognorm" in opts.input_mode and not "on-the-fly" in opts.compl_model:
         print("Applying Mangle mask")
         mask_fname = config.get('Simulation', 'mask')
         mangle_bin = config.get('Paths', 'mangle_bin')
-        sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, mangle_bin, tmpname=opts.fname + ".txt")
+        sel2, polyids = apply_mangle_mask(table["ra"], table["dec"], mask_fname, 
+                            mangle_bin, tmpname=opts.fname + ".txt")
 
         #XXX also a hack
         table = table[sel2]
-        # crashes with overlaps
-        #table["SHOT_NAME"] = polyids
 
     if len(table) == 0: 
         raise Exception("No objects survived the mangle mask cut!")
@@ -587,49 +610,54 @@ def generate_catalogue(args = None):
     lambda_ = config.getfloat("wavelengths", config.get("Simulation", "line")) 
     lambda_lae = config.getfloat("wavelengths", "LAE")
 
-    if "mock" in opts.input_mode: 
-        dl = cosmo.luminosity_distance(table["z_realspace_true"]).to("cm")
-        table["wave"] = (1.0 + table["z"])*lambda_lae
-        table["flux"] = table["L"]/(4.0*pi*dl*dl)
-        table["E(B-V)"], table["EXTINCTION"] = extinction_at_position(table["ra"], table["dec"], table["wave"])
-        table["flux_extincted"] = table["flux"]*table["EXTINCTION"]
-
-    elif not type(ndens) == type(None):
+    if not isinstance(ndens, type(None)):
         # if number density available use it
+        # just be careful with the h units and 
+        # cosmology of the LF jere
         print("Downsampling so absolute densities should be correct")
-        table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], table["z_realspace_true"], 
+        table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"],
+                                                 table["z_realspace_true"], 
                                                  ndens, cosmo, lassigner,
                                                  lambda_ = lambda_) 
     else:
         # otherwise just normalise the number density 
-        # the way number density is dealt with is not reliable if you want the correct absolute n density here
+        # the way number density is dealt with is not reliable if you want the 
+        # correct absolute n density here
         print("Relative densities should be correct")
         ndens = -99
-        table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"], array(table["z_realspace_true"]), 
+        table = generate_luminosities_and_fluxes(table, table["ra"], table["dec"],
+                                                 array(table["z_realspace_true"]), 
                                                  -99.0, cosmo, lassigner,
                                                  lambda_ = lambda_, norm_dens = True,
                                                  uniflux = opts.uniflux) 
 
+
+
     # Repeat detections in overlapping shots (should also add datevobs)
-    if opts.input_mode == "on-the-fly":
+    if (opts.input_mode == "on-the-fly") or ("lognorm" in opts.input_mode):
         print("Repeating sources in overlaps")
         table = repeat_in_overlaps(table, other_shots)
+
+        if len(table) == 0:
+            raise Exception("After overlap repeats no sources left!")
 
     # Need datevobs in data for the on-the-fly approach
     if opts.compl_model == "on-the-fly":
 
-        # Unfortunately not implemented P(LAE) for this yet
-        print("Note: cannot produce P(LAE) with on the fly model as yet")
-        opts.lae_lines_only = True
- 
-        if opts.datevobs:
-            print("Setting datevobs to {:s}. This overrides anything in catalogue".format(opts.datevobs))
-            table["datevobs"] = opts.datevobs
+            # Unfortunately not implemented P(LAE) for this yet
+            print("Note: cannot produce P(LAE) with on the fly model as yet")
+            opts.lae_lines_only = True
+            
+            # XXXX This is tricky 
+            if opts.datevobs:
+                print("Setting datevobs to {:s}. This overrides anything in catalogue".format(opts.datevobs))
+                table["datevobs"] = opts.datevobs
+            
+            if "datevobs" not in table.columns:
+                raise Exception("datevobs must be either in the catalogue or passed as an option for this input mode")
 
-        if "datevobs" not in table.columns:
-            raise Exception("datevobs must be either in the catalogue or passed as an option for this input mode")
 
-
+    # Optional flux recalibration
     if config.has_option('General', 'flux_recalib_fn'):
         recalib_fn = config.get('General', 'flux_recalib_fn')
     else:
@@ -650,10 +678,25 @@ def generate_catalogue(args = None):
 
     print("Adding noise to the main emission line and mocking detection!")
 
+    # What S/N cuts to consider
+    nsigmas = json.loads(config.get('General', 'nsigmas'))
+
+    if not "on-the-fly" in opts.compl_model:
+        nsigma = nsigmas[0]
+        nsigmas = [nsigma]
+        try:
+            if len(nsigmas) > 1:
+                print(""""Warning! Array of different sigmas only supported for 
+                          on the fly completeness. Only taking first nsigma
+                          value.""")
+        except TypeError:
+            # Has no length so it's fine
+            pass
+
+
     # define model of completeness
-    nsigma = config.getfloat('General', 'nsigma')
     if "on-the-fly" in opts.compl_model:
-        completeness = OnTheFlyCompleteness(nsigma, flim_model=opts.flim_model)        
+        completeness = OnTheFlyCompleteness(nsigmas, flim_model=opts.flim_model)        
     elif "sncut" in opts.compl_model: 
         completeness = SNRCUTCompleteness(config.get('Simulation', 'flux_limits'), 
                                           nsigma, config.getfloat("wavelengths", "LAE"))
@@ -674,21 +717,6 @@ def generate_catalogue(args = None):
         # this should never happen
         raise Exception("Completeness model not recognized")
 
-    # Apply Karl's extinction correction
-    if "sencubes" or "on-the-fly" in opts.compl_model:
-        corr = get_2pt1_extinction_fix()
-
-        # No longer necessary 
-        # actually extincted  measurements
-        #table["flux_extincted_really"] = table["flux_extincted"]
-
-        # these are the measurements with Karl's "correction" applied
-        # these values are what should be used with source simulation 
-        #  completeness curves
-        #table["karl_ext_corr"] = corr(lambda_lae*(1.0 + array(table["z"])))
-        #table["flux_extincted"] = table["flux_extincted"]*table["karl_ext_corr"]
-        table["karl_ext_corr"] = 1.0
-
 
     if not "on-the-fly" in opts.compl_model:
         datevobs = None
@@ -705,22 +733,34 @@ def generate_catalogue(args = None):
         linewidths = None
 
     # the flux errors will be a little off ... 
-    table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], det, table["FRACDET"], table["ifu"], ifuslots_all, apcor = \
+    table["FLUX_OBS_EXT"], table["FLUX_ERR_EXT"], dets, fracs, table["ifu"], ifuslots_all, apcor = \
                                               completeness.mock_detection_run(table["ra"], table["dec"],
                                                                               lambda_lae*(1.0 + table["z"]), 
                                                                               table["flux_extincted"], 
                                                                               datevobs=datevobs,
-                                                                              linewidths=linewidths)  
+                                                                              linewidths=linewidths) 
+
+
+    # Detection info for the array of S/N cuts
+    for nsigma in nsigmas:
+        table["detected_{:2.1f}".format(nsigma)] = dets[nsigma]
+        table["FRACDET_{:2.1f}".format(nsigma)] = fracs[nsigma]
+
 
     if type(apcor) != type(None):
         table["APCOR"] = apcor
 
+    # Compatibility with some old
+    # bug in an earlier release
+    table["karl_ext_corr"] = 1.0
  
     # Cut to detected sources - without this super slow!!!
-    table = table[det]
-    #table["detected"] = det
-    # But remove masked regions
-    # table = table[table["FLUX_ERR_EXT"] < 998] 
+    #table = table[det]
+    # and remove masked regions
+    table = table[table["FLUX_ERR_EXT"] < 998] 
+    # Remove stuff not on any fiber
+    table = table[table["ifu"] != "00000000000_0_multi_000_000_000_LU_000"]
+
 
     # Just output detected number 
     if opts.nsrc_only:
@@ -738,11 +778,10 @@ def generate_catalogue(args = None):
         return        
  
   
-    # Correct for extinction (removing Karl correction)
+    # Correct for extinction (removing Karl correction if needed)
     table["FLUX_OBS"] = table["FLUX_OBS_EXT"]/table["EXTINCTION"]/table["karl_ext_corr"]
     table["FLUX_ERR"] = table["FLUX_ERR_EXT"]/table["EXTINCTION"]/table["karl_ext_corr"]
-
-    
+ 
     if not opts.lae_lines_only:
         print("Adding EW and other emission lines!")
         table, addl_emission_lines = add_continuum_ew_and_els(config, table, table["flux"], array(table["z_realspace_true"]), 

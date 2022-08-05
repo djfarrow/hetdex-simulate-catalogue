@@ -22,7 +22,7 @@ from simcat.luminosity_assigner import (LuminosityAssigner, ObservedLFAssigner,
                                         generate_luminosities_and_fluxes)
 from line_classifier.lfs_ews.equivalent_width import EquivalentWidthAssigner
 
-def return_lassigner(config, request):
+def return_lassigner(config, cosmo, request):
     """ Fixture to allow looping over LF functions """
     if request == "oii": 
         return LuminosityAssigner.from_config(config, "OII_LF")
@@ -38,16 +38,17 @@ def return_lassigner(config, request):
         raise Exception("Unrecognized LF type")
 
 
+
 @pytest.mark.parametrize("z, lfname", [(1.89, "lae"), (2.5, "lae"), (3.5, "lae"),
                                        (0.05, "oii"), (0.25, "oii"), (0.5, "oii")])
-def test_number_density(config, z, lfname):
+def test_number_density(config, z, lfname, cosmo):
     """ 
     Test the function that returns the number density.
     Compare to reference where Lmax = 1000*Lmin and
     the number of Lbins is 200000. Also tests the
     number of z-bins in the number density interpolation"""
 
-    lassigner = return_lassigner(config, lfname) 
+    lassigner = return_lassigner(config, cosmo, lfname) 
     lmin = lassigner.return_lmin_at_z(z)
     lmax = 2.0*lassigner.return_lmax_at_z(z) # larger Lmax than used in lassigner
 
@@ -70,7 +71,7 @@ def test_number_density(config, z, lfname):
                                        (2.5, "lae-obs"), (3.5, "lae-obs"),
                                        (0.05, "oii"), (0.25, "oii"), (0.5, "oii"),
                                        (1.89, "lae"), (2.5, "lae"), (3.5, "lae")])
-def test_luminosities(config, z, lfname, plot=False):
+def test_luminosities(config, z, lfname, cosmo, plot=False):
     """ 
 
     Test luminosity assignment - at fixed z. 
@@ -78,7 +79,7 @@ def test_luminosities(config, z, lfname, plot=False):
 
     """
  
-    lassigner = return_lassigner(config, lfname) 
+    lassigner = return_lassigner(config, cosmo, lfname) 
     lmin = lassigner.return_lmin_at_z(z)
     lmax = lassigner.return_lmax_at_z(z) 
  
@@ -183,7 +184,7 @@ def test_generate_luminosities_and_fluxes(config, cosmo, lfname, zlims):
     dec = ones(ntest)
     table = Table([zs], names=["DANNY"])
 
-    lassigner = return_lassigner(config, lfname)
+    lassigner = return_lassigner(config, cosmo, lfname)
     generate_luminosities_and_fluxes(table, ra, dec, zs, 1.0, cosmo, 
                                      lassigner, 1215.67, norm_dens=True)
 

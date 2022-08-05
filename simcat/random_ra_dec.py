@@ -13,13 +13,14 @@ from astropy.table import Table, vstack
 from astropy.coordinates import SkyCoord
 
 
-def generate_rands_with_overlaps(survey, shotlist, badshots, datevobs, id_, z,
-                                 z_realspace_true, boxsize=1140):
+def shot_voronoi_for_overlaps(survey, shotlist, badshots, datevobs, id_, z,
+                              z_realspace_true, boxsize=1140, table=None):
     """
     Generate ra/dec/z randoms in the region 
     closer to this shot then any other shot.
-    Repeat sources if could be seen in multiple
-    shots
+    If you pass a table with ra and dec you 
+    can also just do the voronoi cut on your
+    input catalogue 
 
     Parameters
     ----------
@@ -59,14 +60,29 @@ def generate_rands_with_overlaps(survey, shotlist, badshots, datevobs, id_, z,
     deccen = shot.dec[0]
     tp = TangentPlane(racen, deccen, 0.)
 
-    # Generate random points within the focal plane
-    nrands = len(id_)
-    x = nr.uniform(-boxsize/2., boxsize/2., nrands) 
-    y = nr.uniform(-boxsize/2., boxsize/2., nrands)
-    r2 = x*x + y*y
 
-    # Convert to ra/dec
-    ra, dec = tp.xy2raDec(x, y)
+    if isinstance(table, type(None)):
+        # Generate random points within the focal plane
+        nrands = len(id_)
+        x = nr.uniform(-boxsize/2., boxsize/2., nrands) 
+        y = nr.uniform(-boxsize/2., boxsize/2., nrands)
+    
+        # Convert to ra/dec
+        ra, dec = tp.xy2raDec(x, y)
+
+        table = Table()
+        table["ID"] = id_
+        table["ra"] = ra
+        table["dec"] = dec
+        table["z"] = z
+        table["z_realspace_true"] = z_realspace_true
+    else:
+        ra = table["ra"]
+        dec = table["dec"] 
+        x, y = tp.raDec2xy(ra, dec)
+
+    r2 = x*x + y*y
+    table["r"] = sqrt(r2)
 
     # Keep only randoms closer to this shot than
     # any other, first find nearby shots
@@ -100,28 +116,15 @@ def generate_rands_with_overlaps(survey, shotlist, badshots, datevobs, id_, z,
 
             print("Lost {:d} sources which are closer to {:s}".format(sum(r2 > ro2), oshot.datevobs))
 
+            table = table[closest]
             ra = ra[closest]
             dec = dec[closest]
             r2 = r2[closest]
-            x = x[closest]
-            y = y[closest]
-            id_ = id_[closest]
-            z = z[closest]
-            z_realspace_true = z_realspace_true[closest]
 
-    t = Table()
+    if len(table) > 0:
+        table["datevobs"] = datevobs
 
-    t["ID"] = id_
-    t["ra"] = ra
-    t["dec"] = dec
-    t["r"] = sqrt(r2)
-    t["z"] = z
-    t["z_realspace_true"] = z_realspace_true
-
-    if len(t) > 0:
-        t["datevobs"] = datevobs
-
-    return t, other_shots[selshots]
+    return table, other_shots[selshots]
 
 
 

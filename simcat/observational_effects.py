@@ -129,13 +129,14 @@ class Completeness(ABC):
 
 class OnTheFlyCompleteness():
 
-    def __init__(self, nsigma, flim_model=None):
+    def __init__(self, nsigmas, flim_model=None):
 
-        self.nsigma = nsigma
+        self.nsigmas = nsigmas
         self.flim_model = flim_model
 
     def mock_detection_run(self, ra, dec, wavelength, flux, 
-                           datevobs=None, linewidths = None):
+                           datevobs=None, linewidths=None,
+                           hard_cut=1e-17):
         """
         Parameters
         ----------
@@ -165,25 +166,49 @@ class OnTheFlyCompleteness():
         """
         std = -999.*ones(len(ra))
         norm = ones(len(ra))
-        det = array([False]*len(ra))
-        compl = -999.*ones(len(ra))
+        not_cut = array([True]*len(ra))
+
+        det = {}
+        compl = {}
+        for nsigma in self.nsigmas:
+            print(nsigma) 
+            det[nsigma] = array([False]*len(ra))
+            compl[nsigma] = -999.*ones(len(ra))
+ 
         amp = array(["00000000000_0_multi_000_000_000_LU_000"]*len(ra))
 
         if type(datevobs) == type(None):
             raise Exception("Need datevobs for this model!")
-        
+       
+        # Apply a hard cut to avoid looking up sources
+        # Which will never be detected (but keep them
+        # in for IM stuff
+        if hard_cut:
+            not_cut[flux < hard_cut] = False
+
+            for nsigma in self.nsigmas:
+                compl[nsigma][flux < hard_cut] = 0.0
+ 
         unique_datevobs = unique(datevobs)
         for dvo in unique_datevobs:
-            sel = (dvo == datevobs)
+            sel = (dvo == datevobs) & (not_cut)
             ssens = ShotSensitivity(dvo, flim_model=self.flim_model) 
 
-            std[sel], norm[sel], amp[sel] = ssens.get_f50(ra[sel], dec[sel], wavelength[sel], self.nsigma, 
-                                                          return_amp = True, direct_sigmas = True)
+            std[sel], norm[sel], amp[sel] = ssens.get_f50(ra[sel], dec[sel], wavelength[sel], 1.0, 
+                                                          return_amp=True, direct_sigmas=True)
 
-            f50s = ssens.f50_from_noise(std[sel], wavelength[sel], self.nsigma, linewidth = linewidths[sel]) 
-            compl[sel] = ssens.return_completeness(flux[sel], ra[sel], dec[sel], wavelength[sel],
-                                                   self.nsigma, f50s=f50s)
-            det[sel] = compl[sel] > nr.uniform(0.0000001, 0.9999999, size=len(ra[sel]))
+            for nsigma in self.nsigmas:
+                if isinstance(linewidths, type(None)):
+                    f50s = ssens.f50_from_noise(std[sel], wavelength[sel], nsigma)
+                else:
+                    f50s = ssens.f50_from_noise(std[sel], wavelength[sel], nsigma, 
+                                                linewidth=linewidths[sel]) 
+                compl[nsigma][sel] = ssens.return_completeness(flux[sel], ra[sel], dec[sel], 
+                                                              wavelength[sel],
+                                                              nsigma, f50s=f50s)
+                det[nsigma][sel] =\
+                    compl[nsigma][sel] > nr.uniform(0.0000001, 0.9999999, 
+                                                   size=len(ra[sel]))
 
         line = flux + std*nr.normal(size=len(ra))
 
@@ -238,15 +263,14 @@ class SensitivityCubeCompleteness(Completeness):
         """
 
         # Assume noise in the flux limit divided by the nsigma
-        # XXX why did I remove the divide by nsigma? Just by accident?
         # not using this now anyway
-        raise Exception("Not sure if this works anymore /sigma")
-        std = self.scube.get_f50(ra, dec, wavelengths, self.nsigma)
+        std = self.scube.get_f50(ra, dec, wavelengths, self.nsigma)/self.nsigma
         std[std*self.nsigma > 998.] = -99
 
         return std
    
-    def mock_detection_run(self, ra, dec, wavelength, fluxes, datevobs=None):
+    def mock_detection_run(self, ra, dec, wavelength, fluxes, datevobs=None,
+                           linewidths=None):
         """
         Return detected sources and fluxes. 
 
@@ -283,7 +307,7 @@ class SensitivityCubeCompleteness(Completeness):
         det = compl > nr.uniform(0.0000001, 0.9999999, size=len(ra)) 
 
 
-        return flux_noisey, std, det, compl, None, None, None
+        return flux_noisey, std, {self.nsigma : det}, {self.nsigma : compl}, None, None, None
 
 
 
@@ -438,7 +462,8 @@ class SensitivityHDF5Completeness(Completeness):
 
 
  
-    def mock_detection_run(self, ra, dec, wavelength, fluxes, ifuslots=None, datevobs=None):
+    def mock_detection_run(self, ra, dec, wavelength, fluxes, ifuslots=None, 
+                           datevobs=None, linewidths=None):
         """
         Return detected sources and fluxes. 
 
@@ -480,6 +505,9 @@ class SensitivityHDF5Completeness(Completeness):
         fluxes = array(fluxes)
         ifuslots_all = []
 
+        compl_dict = {self.nsigma : compl}
+        det_dict = {self.nsigma : det}
+
         if type(ifuslots) == type(None):
             ifuslots = self.compute_ifuslots(ra, dec)
  
@@ -492,12 +520,17 @@ class SensitivityHDF5Completeness(Completeness):
                                                  recalib_constant=self.recalib_constant)
 
             if nany(sel):
-                flux_noisey[sel], std[sel], det[sel], compl[sel], junk, junk = sccube.mock_detection_run(ra[sel], 
-                                                                                                         dec[sel], 
-                                                                                                         wavelength[sel], 
-                                                                                                         fluxes[sel])
+                flux_noisey[sel], std[sel], tdet_dict, tcompl_dict, j, j, j = \
+                    sccube.mock_detection_run(ra[sel], 
+                                              dec[sel], 
+                                              wavelength[sel], 
+                                              fluxes[sel])
 
-        return flux_noisey, std, det, compl, ifuslots, ifuslots_all, None
+                det_dict[self.nsigma][sel] = tdet_dict[self.nsigma]
+                compl_dict[self.nsigma][sel] = tcompl_dict[self.nsigma]
+
+
+        return flux_noisey, std, det_dict, compl_dict, ifuslots, ifuslots_all, None
 
 
 class SNRCUTCompleteness(Completeness):
@@ -561,7 +594,8 @@ class SNRCUTCompleteness(Completeness):
         return std
 
 
-    def mock_detection_run(self, ra, dec, wavelength, fluxes, datevobs=None):
+    def mock_detection_run(self, ra, dec, wavelength, fluxes, datevobs=None,
+                           linewidths=None):
         """
         Ignores ra, dec. Return detected sources and
         fluxes in a self-consistent way (i.e. with Malmquist
@@ -588,7 +622,9 @@ class SNRCUTCompleteness(Completeness):
         compl = gaussian_det_frac(snr, self.nsigma) 
         ifuslots = ["unknown"]*len(snr)
 
-        return flux_noisey, std, det, compl, ifuslots, ifuslots, None
+        return flux_noisey, std, {self.nsigma : det},\
+               {self.nsigma : compl}, ifuslots, ifuslots, \
+               None
 
 
 

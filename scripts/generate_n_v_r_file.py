@@ -1,7 +1,8 @@
 """
 
 Create an array with the expected number density
-of HETDEX detections 
+of HETDEX detections. Convert to Mpc/h units
+to be ready to use with the lognormal code 
 
 AUTHOR: Daniel Farrow 2018 (MPE)
 
@@ -27,8 +28,11 @@ cosmo = generate_cosmology_from_config(cfg)
 if do_oii:
     la_oii = LuminosityAssigner.from_config(cfg, "OII_LF")
     
-    x_oii, n_oii = la_oii.return_n_x_arrays(0.01, 0.6, bins=2000) 
-    
+    x_oii, n_oii = la_oii.return_n_x_arrays(cosmo, 0.01, 0.6, bins=2000) 
+
+    x_oii = x_oii*cosmo.h
+    n_oii = n_oii/(cosmo.h**3)
+       
     # Add a bookend to avoid interpolation issues
     x_oii_end = cosmo.comoving_distance(2.0).value
     x_oii = np.append(x_oii, x_oii_end)
@@ -42,7 +46,6 @@ if do_lae:
     if cfg.has_option("LAE_LF", "obs_lae_lf"):
         print("Using observed LAE LF") 
         la_lae = ObservedLFAssigner(cfg.get("LAE_LF", "obs_lae_lf"),
-                                    cosmo, 
                                     cfg.getfloat("LAE_LF", "flim"), 
                                     cfg.getfloat("LAE_LF", "zmin"),
                                     cfg.getfloat("LAE_LF", "zmax"))
@@ -51,8 +54,10 @@ if do_lae:
         ew_lae = None
         la_lae = LuminosityAssigner.from_config(cfg, "LAE_LF", ew_assigner=ew_lae)
 
-    x_lae, n_lae = la_lae.return_n_x_arrays(1.5, 3.6, bins=6000) 
-
+    x_lae, n_lae = la_lae.return_n_x_arrays(cosmo, 1.5, 3.6, bins=6000) 
+    x_lae = x_lae*cosmo.h
+    n_lae = n_lae/(cosmo.h**3)
+ 
     print(n_lae[:10], n_lae[-10:])   
  
     # Add a bookends to avoid interpolation issues

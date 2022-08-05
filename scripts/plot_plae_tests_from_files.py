@@ -37,35 +37,39 @@ parser.add_argument("files", nargs="+", help="Files to plot")
 opts = parser.parse_args()
 
 ratios = []
-ratios_new = []
+ratios_no_flux_err = []
+ratios_errignore = []
 hists_oii = []
 hists_lae = []
 
 table1 = Table.read(opts.files[0])
-bins = table1["bins"]
-hists_oii.append(table1["hist_oii"])
-hists_lae.append(table1["hist_lae"])
+bins = table1["bcens"]
+hists_oii.append(table1["phist_oii_PLAE_new"])
+hists_lae.append(table1["phist_lae_PLAE_new"])
 
-ratios.append(table1["ratios"])
-ratios_new.append(table1["ratios_new"])
+ratios.append(table1["ratio_PLAE_lines_new"])
+ratios_no_flux_err.append(table1["ratio_PLAE_lines_new_fcube"])
+ratios_errignore.append(table1["ratio_PLAE_ignore_errors"])
 
 
 for fn in opts.files[1:]:
     with open(fn, 'rb') as file_:
         table = Table.read(file_)
 
-        if any(table["bins"] - bins > 0):
+        if any(table["bcens"] - bins > 0):
             raise UnmatchedBinsException("File {:s} has unmatched bins".format(fn))
 
-        hists_oii.append(table["hist_oii"])
-        hists_lae.append(table["hist_lae"])
+        hists_oii.append(table["phist_oii_PLAE_new"])
+        hists_lae.append(table["phist_lae_PLAE_new"])
 
-        ratios.append(table["ratios"])
-        ratios_new.append(table["ratios_new"])
+        ratios.append(table["ratio_PLAE_lines_new"])
+        ratios_no_flux_err.append(table["ratio_PLAE_lines_new_fcube"])
+        ratios_errignore.append(table["ratio_PLAE_ignore_errors"])
 
 
 mean_ratios, err = compute_means(ratios, len(opts.files))
-mean_ratios_new, err_new = compute_means(ratios_new, len(opts.files))
+mean_ratios_no_flux_err, err_no_flux_err = compute_means(ratios_no_flux_err, len(opts.files))
+mean_err_ignore, err_err_ignore = compute_means(ratios_errignore, len(opts.files))
 mean_oii, err_oii = compute_means(hists_oii, len(opts.files))
 mean_lae, err_lae = compute_means(hists_lae, len(opts.files))
 
@@ -78,7 +82,7 @@ err_lae /= bsize
 
 
 FS= 15.0
-mult = 5.0
+mult = 3.0
 
 fig = plt.figure()
 gs =fig.add_gridspec(5, 1)
@@ -86,16 +90,32 @@ ax1 = fig.add_subplot(gs[:4])
 ax2 = fig.add_subplot(gs[4])
 
 plt.sca(ax1)
-plt.fill_between([0.0, 1.0], 0.025, y2=-0.025, step="post", color="k", alpha=0.125)
+plt.fill_between([0.0, 1.0], 0.02, y2=-0.02, step="post", color="k", alpha=0.125)
 plt.fill_between([0.0, 1.0], 0.01, y2=-0.01, step="post", color="k", alpha=0.25)
-plt.errorbar(bins, mean_ratios_new - bins, linestyle="-", color="r", 
-             lw=2.0, yerr=mult*err_new)
+
+
+#plt.errorbar(bins, mean_ratios_no_flux_err - bins, linestyle="--", color="k", 
+#             lw=1.5, yerr=mult*err_no_flux_err, label="without flux errors")
+
+plt.errorbar(bins, mean_ratios_no_flux_err - bins, linestyle="--", color="k", 
+             lw=1.5, yerr=mult*err_no_flux_err, label="new interpolation for f and EW ")
+
+
+#plt.errorbar(bins, mean_err_ignore - bins, linestyle=":", color="b", 
+#             lw=2.0, yerr=mult*err_err_ignore, label="with flux and EW errors")
+plt.errorbar(bins, mean_err_ignore - bins, linestyle=":", color="b", 
+             lw=2.0, yerr=mult*err_err_ignore, label="ignore errors")
+plt.errorbar(bins, mean_ratios - bins, linestyle="-", color="r", 
+             lw=2.0, yerr=mult*err, label="with new interpolated method")
+
+
 plt.axhline(0.0, linestyle=":", color="k")
-plt.text(0.15, -0.065, "Error bars increased by factor of 5", fontsize=FS)
+plt.text(0.15, -0.075, "Error bars increased by factor of 3", fontsize=FS)
+plt.legend(loc="upper right", frameon=False, prop={"size" : 12.0})
 plt.ylabel(r"$\mathrm{LAE\ fraction} - \mathrm{P}(\mathrm{LAE})$", fontsize=FS)
 ax1.xaxis.set_ticklabels([])
 plt.xlim(0.0, 1.0)
-plt.ylim(-0.1, 0.1)
+#plt.ylim(-0.1, 0.1)
 
 plt.sca(ax2)
 

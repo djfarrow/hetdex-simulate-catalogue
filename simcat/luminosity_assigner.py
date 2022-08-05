@@ -13,7 +13,7 @@ import json
 from abc import ABC, abstractmethod
 from scipy.interpolate import interp1d
 from numpy import (linspace, power, log10, trapz, array, digitize, 
-                   cumsum, pi, insert, arange, ones, unique, log)
+                   cumsum, pi, insert, arange, ones, unique, log, isnan)
 import numpy.random as rand
 from astropy.table import Table
 from line_classifier.lfs_ews.luminosity_function import LuminosityFunction 
@@ -263,17 +263,17 @@ class LuminosityAssignerABC(ABC):
             #print(min(L[mask]))
 
 
-        if all(L < 0): 
+        if all(L < 0):
+            print(L)
             raise Exception("Luminosity assignment failed!")
-
 
         return L
 
-    def return_n_x_arrays(self, zmin, zmax, bins=1000):
+    def return_n_x_arrays(self, cosmo, zmin, zmax, bins=1000):
         """ Return an array of number density versus x """
 
         zrange = linspace(zmin, zmax, bins)
-        xrange_ = self.cosmo.comoving_distance(zrange).value
+        xrange_ = cosmo.comoving_distance(zrange).value
         ns = [self.return_n_at_z(x) for x in zrange]
 
         return xrange_, ns
@@ -486,8 +486,11 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
 class ObservedLFAssigner(LuminosityAssignerABC):
     """
     Assign luminosities from a measured
-    LF. Measured LF should be dN/dlog10L
-    (NOT dN/dL)
+    LF. Measured LF should be dN/dlog10
+    (NOT dN/dL). Also remember this
+    will give phi in whatever units it
+    was measured in (i.e. the value of
+    h and the cosmology)
 
     Parameters
     ----------
@@ -499,14 +502,18 @@ class ObservedLFAssigner(LuminosityAssignerABC):
     zmin, zmax : float
         the maximum and minimum
         redshifts to consider
-    zbsize : float
+    zbsize : floati (optional)
         the size of redshift bins in 
         which to compute the 
         cumulative luminosity functions 
         for the assignment of 
         luminosities
+    ew_assigner : simcat.equivalent_width:EquivalentWidthAssigner
+        If passed, increase the predicted n-density values to 
+        account for LAEs with EW<20
+ 
     """
-    def __init__(self, filename, cosmo, flim, zmin, zmax,
+    def __init__(self, filename, flim, zmin, zmax,
                  ew_assigner=None, zbinsize=0.002,
                  nlbins=8000):
 
@@ -514,12 +521,17 @@ class ObservedLFAssigner(LuminosityAssignerABC):
         self.flim = flim
         self.ew_assigner = ew_assigner
         self.nlbins = nlbins
-        self.cosmo = cosmo
+
  
         # include for compatibility
         self.Lstars_func = lambda x : 1.0
 
         self.Ls, zbins_in, self.phi_2d = load_lfs_from_file(filename)
+
+        # Get rid of NaNs
+        # XXX raise an exception and fix this
+        # issue in LF code
+        self.phi_2d[isnan(self.phi_2d)] = 0.0
 
         self.phi_2d[self.phi_2d < 1e-100] = 1e-20
         self.lmin = min(self.Ls)
@@ -530,6 +542,7 @@ class ObservedLFAssigner(LuminosityAssignerABC):
                                fill_value="extrapolate") 
 
         ns = [self.return_n_at_z(x) for x in self.zbins]
+
         self.n_function = interp1d(self.zbins, ns, bounds_error=False, fill_value=0.0)
         self._compute_iclfs()
 
@@ -578,7 +591,8 @@ class ObservedLFAssigner(LuminosityAssignerABC):
         -------
         m_per_mpc : float
             the number density per cubic Mpc for 
-            the H corresponding to the LF
+            the cosmology and h corresponding to 
+            the LF units
 
         """
 
@@ -640,6 +654,11 @@ def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner,
     if not uniflux:
         sel = lassigner.return_set_with_correct_ndensity(z, nsim, norm_dens=norm_dens,
                                                          det_frac_v_z=det_frac_z)
+
+        if sum(sel) == 0:
+            print(nsim)
+            print(norm_dens)
+            raise Exception("Number density downsample removed everything!")            
 
         table = table[sel]
         ra = ra[sel]

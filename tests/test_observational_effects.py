@@ -55,23 +55,28 @@ def test_completeness_class(ra, dec, lambda_, cname, snr_cut_completeness, scube
 
     if cname == "snr_cut":
         completeness = snr_cut_completeness
+        sig = 5.0
     elif cname == "scube":
         completeness = scube_completeness
+        sig= 6.0
     elif cname == "hdf":
         completeness = sencubes_completeness
+        sig = 6.0
 
     NSRC = 100
     fluxes = 5.0e-17 + 5.0e-18*normal(size=NSRC)
 
-    flux_noisey, std, det, compl, ifus, ifuall = completeness.mock_detection_run([ra]*NSRC, 
-                                                                                 [dec]*NSRC, 
-                                                                                 [lambda_]*NSRC, 
-                                                                                 fluxes)
+    flux_noisey, std, det, compl, ifus, ifuall, norm = completeness.mock_detection_run([ra]*NSRC, 
+                                                                                       [dec]*NSRC, 
+                                                                                       [lambda_]*NSRC, 
+                                                                                       fluxes)
+
+    print(det)
 
     if inrange:
         assert any((flux_noisey - fluxes) > 0.0)
     else:
         # If out of range, ensure -99.0 and undetected
-        assert not any(det)
+        assert not any(det[sig])
         assert all(flux_noisey < -98)
 

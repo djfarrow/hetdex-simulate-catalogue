@@ -30,10 +30,14 @@ class RedshiftAssigner(object):
 
  
 
-zass = RedshiftAssigner("../nz_comb_1.txt")
+zass = RedshiftAssigner("clustering_6.5_spring_LAE/nz_All.dat")
 
-table = Table.read("randoms_fall.fits")
+table = Table.read("randoms_6.5_LAE_v2_spring/randoms_spring_gaia_match.fits")
+
+# APPLY APCOR CUT
+table = table[table["APCOR"] > 0.6]
 table["z"] = zass.generate_zs(len(table)) 
-table.write("randoms_obs_dist_z_fall.fits")
+table["z_realspace_true"] = zass.generate_zs(len(table)) 
+table.write("randoms_6.5_LAE_v2_spring/randoms_spring_gaia_match.obsz.fits")
 
 
