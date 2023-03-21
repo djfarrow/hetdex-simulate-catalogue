@@ -28,7 +28,7 @@ def test_setup_l_con_ew_assigners(config):
                                            ("lognorm_in_test.fits", ["--input-mode", "lognorm", "--compl-model", "sencubes",
                                                                      "--hdf5compl", "test_scube_hdf.h5"]),
                                            ("lognorm_in_test.fits", ["--input-mode", "lognorm", "--compl-model", "on-the-fly",
-                                                                     "--datevobs", "20200617v017"]),  
+                                                                     "--datevobs", "20201219v027"]),  
                                            ("test_scube_hdf.h5", ["--input-mode", "sencubes","--compl-model", "sencubes"]), 
                                            ("test_randoms.fits", ["--input-mode", "ransack", "--compl-model", "sncut"]),
                                            ("test_randoms.fits", ["--input-mode", "ransack", "--compl-model", "sencubes",

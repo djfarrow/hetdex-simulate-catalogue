@@ -94,7 +94,7 @@ class LuminosityAssignerABC(ABC):
             # Set first phi at zero to be very close to  
             # minimum to avoid getting luminosities below
             # Lmin
-            array1 = insert(ls, 0,  log10(Lmin*0.999))
+            array1 = insert(ls, 0,  log10(Lmin*0.9999999))
             # h = [0, h1, h2, h3]
             hs = insert(lbins[1:] - lbins[:-1], 0, 0.0)
             # trap1 = (0 + y1)*0, trap2 = (y2 + y1)*h1/2
@@ -708,6 +708,11 @@ def generate_luminosities_and_fluxes(table, ra, dec, z, nsim, cosmo, lassigner,
     # Flux with galactic extinction
     lambda_obs = lambda_*(1.0 + z)
     table["E(B-V)"], table["EXTINCTION"] = extinction_at_position(ra, dec, lambda_obs)
+
+
+    # XXX Hack to turn off extinction
+    # table["EXTINCTION"] = 1.0
+
     table["flux_extincted"] = table["flux"]*table["EXTINCTION"]
 
     # If IDs, copy properties so repeated IDs are the same

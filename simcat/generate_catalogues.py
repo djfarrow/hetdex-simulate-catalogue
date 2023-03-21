@@ -540,7 +540,7 @@ def generate_catalogue(args = None):
     elif opts.input_mode =="sim-random-shot":
         #nsrc, ndens_true = compute_n_per_ifu(lassigner, config, cosmo, zlow, 
         #                                     zhigh, opts.mult)
-        nsrc = 2000
+        nsrc = 1000000
 
         # do this to avoid downsampling to LF normalisation
         ndens = None
@@ -551,7 +551,7 @@ def generate_catalogue(args = None):
                                                 shot.dec[0], shot.pa[0], "fplanes",
                                                 31, 31, 1036, IFUSIZE)
         table = randoms_from_hdf_scubes(mock_sencube_hdf, config, cosmo, 
-                                        nsrc, file_opened=True) 
+                                        nsrc, file_opened=True)
         table["field"] = opts.fname
     elif opts.input_mode == "on-the-fly":
 
@@ -563,6 +563,7 @@ def generate_catalogue(args = None):
         # do this to avoid downsampling to LF normalisation
         ndens = None
         print("initially adding {:d} sources into focal plane".format(nsrc))
+        print("number density input in {:f}".format(ndens_true))
 
         table = Table()
         table["ID"] = arange(nsrc)
@@ -672,7 +673,7 @@ def generate_catalogue(args = None):
     if opts.input_mode == "sim-random-shot":
         ifus = unique(table["ifuslot"])
         table["wave"] = (1.0 + table["z"])*config.getfloat("wavelengths", "LAE")
-        split_into_ifus(table, [opts.fname], ifus, opts.outname, NMAX=250)
+        #split_into_ifus(table, [opts.fname], ifus, opts.outname, NMAX=250)
         table.write(opts.outname + "/{:s}_full_catalogue.fits".format(opts.fname)) 
         return
 
