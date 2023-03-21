@@ -91,8 +91,8 @@ def test_luminosities(config, z, lfname, cosmo, plot=False):
     # generate luminosity bins
     nsub = 160 
     nlbins = 60
-    log_lbins = linspace(log10(1.05*lmin), log10(lmax), nlbins)
-    log_lbins_for_int = linspace(log10(lmin), log10(lmax), (nlbins - 1)*nsub) 
+    log_lbins = linspace(log10(1.05*lmin), log10(0.999*lmax), nlbins)
+    log_lbins_for_int = linspace(log10(1.05*lmin), log10(0.999*lmax), (nlbins - 1)*nsub) 
     log_bin_cens = 0.5*(power(10, log_lbins[1:]) + power(10, log_lbins[:-1]))
     lbsize = power(10, log_lbins[1:]) - power(10, log_lbins[:-1])
     hist = histogram(log10(ls), bins=log_lbins)[0]
