@@ -4,15 +4,17 @@
 # Generate a random catalogue, that optionally
 # has P(LAE) in it
 #
-#  22 minutes per run with 7GB of vmen
 
-#$ -N randoms_spring_lae
+#$ -N randoms-fall
 #$ -S /bin/bash
 #$ -P hetdex
-#$ -l h_rt=6:00:00 
 #$ -cwd
-#$ -t 1-12:1
-#$ -l h_vmem=12g
+#$ -q hetdex
+#$ -l h_rss=25g
+#$ -l h_vmem=25g
+#$ -t 1-4:1
+###$ -t 1-1189:1
+###$ -t 1-2332:1
 
 # load modules and Python 
 module purge
@@ -21,84 +23,97 @@ module load jdk
 . /afs/ipp/.cs/anaconda/amd64_generic/3/5.3.0/etc/profile.d/conda.sh
 conda activate /data/hetdex/u/dfarrow/conda-envs/py3
 
+export OMP_NUM_THREADS=1
+
 #Hack to run off cluster
-#SGE_TASK_ID=$1
-#SGE_TASK_STEPSIZE=3
+#export SGE_TASK_ID=1
+#export SGE_TASK_STEPSIZE=1
 
-# Config (always lower case!)
-line=lae
-field=spring
-#mask=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/raw_masks_2020/polygons/regSHOT_Fall_all-raw_psbu.ply
-mask=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/raw_masks_2020/polygons/regSHOT_Spring_ext-raw_psbu.ply
-outputbase=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/log_normal_new_version_v7
+# all caps
+line=LAE
+# Actually now this runs for a 
+# variety of S/N cuts
+sncut=6.0
 
-if [ "$field" = "fall" ]; then
-   echo "Fall field randoms!"
-   if [ "$line" = "lae" ]; then
-       echo "LAEs"
-       NRANDS=10000000
-       SEED_BASE=456
-   elif [ "$line" = "oii" ]; then
-       echo "OIIs"
-       NRANDS=2500000
-       SEED_BASE=123 
-   else
-      echo "Line not recognized!"
-      exit 1
-   fi
-elif [ "$field" = "spring" ]; then
-   echo "Spring field randoms!"
-   if [ "$line" = "lae" ]; then
-       echo "LAEs!"
-       NRANDS=17000000
-       SEED_BASE=956
-   elif [ "$line" = "oii" ]; then
-       echo "OIIs!"
-       NRANDS=4000000
-       SEED_BASE=623 
-   else
-      echo "Line not recognized!"
-      exit 1
-   fi
+# default is 20
+mult=20 
+#1000
+
+field=fall
+base=/data/hetdex/u/dfarrow/hetdex_data/catalogue_3.0.1
+#base=/data/hetdex/u/dfarrow/hetdex_data/sept_2022_simscaling
+list=$base/${field}_datevshot
+flimmodel="v4"
+
+
+#outputbase=$base/karl_sim_comparison/sn${sncut}
+#outputbase=$base/randoms_no_compl_cuts/
+outputbase=$base/randoms_${line}_${flimmodel}_${field}
+outputbase_vmax=$base/vmax_${sncut}_${flimmodel}_${field}
+codedir=/afs/ipp-garching.mpg.de/home/d/dfarrow/hetdex/code/simulate_catalogue/
+
+# list of job numbers to repeat
+REDOLIST=$outputbase/redo
+
+# Config
+if [ "$line" == "LAE" ] 
+then
+    # was 123
+    # 124 for spring LAEs
+    # 573 for fall LAEs
+    SEED_BASE=573 # For LAEs
+    config_file=${outputbase}/universe_lae_${sncut}_${field}.cfg
+    echo $config_file
+elif [ "$line" == "OII" ] 
+then
+    SEED_BASE=456 # For OIIS
+    config_file=${outputbase}/universe_oii_${sncut}_${field}.cfg
 else
-   echo "Field not recognized"
-   exit
+    echo "Unrecognized line option"
+    exit
 fi
 
 
-# This shouldn't need to change
-MANGLE="/afs/ipp-garching.mpg.de/home/d/dfarrow/mangle2.2/bin"
-TMPDIR=/data/hetdex/u/dfarrow/hetdex_simulations/lognormal_sims/temp/task_random_${SGE_TASK_ID}_${line}_${field}/
-outputcatdir=$outputbase/randoms_${field}
-config_fn=$outputbase/common_configuration_stuff/${line}_universe_${field}.cfg
-mkdir -p $outputcatdir
-mkdir -p $TMPDIR
-cd $TMPDIR
+cd $base
+
+if [ $SGE_TASK_ID == 1 ]
+then
+    mkdir $outputbase
+    mkdir $outputbase_vmax
+fi
+
 
 # Compute range of realisations to run
-startv=`expr ${SGE_TASK_ID}`
-endv=`expr ${SGE_TASK_ID} + ${SGE_TASK_STEPSIZE} - 1`
+#startv=`expr ${SGE_TASK_ID}`
+startv=`head -n ${SGE_TASK_ID} ${REDOLIST} | tail -n 1`
+endv=`expr ${startv} + ${SGE_TASK_STEPSIZE} - 1`
 
-#startv=$1
-#endv=$2
+echo "CONFIG ", $config_file
 
 for i in $(seq ${startv} ${endv})
 do
    seed=`expr ${SEED_BASE} + ${i}`
-   echo "Running "$i
 
-   $MANGLE/ransack -c${seed} -r${NRANDS} $mask tmp_${i}.txt
+   echo ${list}
+   datevshot=`head -n ${i} ${list} | tail -n 1`
+   echo $datevshot
 
-   # Remove header
-   awk 'NR>1' tmp_${i}.txt > tmp_${i}_nohead.txt
+   out="${outputbase}/${datevshot}.fits"
+   out_vmax="${outputbase_vmax}/"
 
-   # Convert to FITs
-   stilts tpipe in=tmp_${i}_nohead.txt out=tmp_${i}_nohead.fits ifmt=ascii ofmt=fits
+   echo $out
+   if [ -f $out ]; then
+       echo "Output already found!"
+       continue
+   fi
 
-   # Add redshifts etc. Seeds only unique if you run less 67 runs 
-   seed=`expr ${seed} + 100` 
-   hetdex_mock_catalogue --seed ${seed} --mode ransack --extended_output  ${config_fn} tmp_${i}_nohead.fits $outputcatdir/${line}_randoms_${i}.fits
+   echo "Running "$file
+   pwd
+   hetdex_mock_catalogue --seed $seed --flim-model $flimmodel --mult $mult \
+                         --input-mode on-the-fly --compl-model on-the-fly \
+                         -- $config_file $datevshot  $out
 
+   #python $codedir/scripts/compute_effective_volume.py --flim-model $flimmodel \
+   #                              --sncut $sncut --line $line  --seed $seed -- $datevshot $config_file $out_vmax
+ 
 done
-
-rm $TMPDIR
