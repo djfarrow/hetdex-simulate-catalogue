@@ -1,10 +1,16 @@
-# Lognormal Mock Catalogues
+# HETDEX simulated catalogues
+
+This code is used for the HETDEX galaxy survey to
+
+1. Post-process lognormal mock catalogues to add realistic HETDEX properties, as used in [Farrow et al 2021](https://ui.adsabs.harvard.edu/abs/2021MNRAS.507.3187F/abstract)
+2. Generate random catalogues for measuring correlation functions of real and simulated HETDEX catalogues. It uses the API based detection model, rather than direct source simulations
 
 ## Column Info
 
 * xcart, ycart, zcart: coordinates from the simulation - ignore [Mpc/h]
 * vx, vy, vz: Simulation velocities [km/s] 
 * ra, dec: Source location on sky [deg.]
+* Coming soon: ra_obs, dec_obs: Source location that is observed  [deg.]
 * ra\_unrot, dec\_unrot: Source location if HETDEX was on the equator - ignore [deg.] 
 * z: Observed (redshift space) source redshift assuming LAE 
 * ndens: Number density in simulation before flux limit applied - ignore [Mpc^-3]
