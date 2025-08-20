@@ -10,12 +10,13 @@ This code is used for the HETDEX galaxy survey to
 * xcart, ycart, zcart: coordinates from the simulation - ignore [Mpc/h]
 * vx, vy, vz: Simulation velocities [km/s] 
 * ra, dec: Source location on sky [deg.]
-* Coming soon: ra_obs, dec_obs: Source location that is observed  [deg.]
+* ra\_obs, dec\_obs: Source location that is observed with errirs [deg.]
 * ra\_unrot, dec\_unrot: Source location if HETDEX was on the equator - ignore [deg.] 
 * z: Observed (redshift space) source redshift assuming LAE 
 * ndens: Number density in simulation before flux limit applied - ignore [Mpc^-3]
 * ID: Unique source ID
 * z\_realspace\_true: Real space, true redshift of the source
+* z\_obs: Real space redshift with observational wavelength errors added
 * z\_realspace: Observed real space redshift assuming LAE
 * z\_redshift\_space\_true: Redshift space, true redshift of the source
 * zoii: Observed (redshift space) source redshift assuming OII

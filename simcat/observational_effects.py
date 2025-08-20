@@ -1,6 +1,6 @@
 """
 
-Module to model the noise and 
+Module to model the noise and
 flux limits in the observations
 
 AUTHOR: Daniel Farrow
@@ -28,7 +28,7 @@ def gaussian_det_frac(snr, snr_cut):
     Multiply by 0.5 as erf give probability at both ends
     Divide by sqrt so variance = 1/2 as needed by err func
     1 - 0.5*(1 - erf)
-    """ 
+    """
 
     return 0.5*erf((snr - snr_cut)/SQRT2) + 0.5
 
@@ -47,7 +47,7 @@ class Completeness(ABC):
         Parameters
         ----------
         ra, dec : array
-            right ascension, 
+            right ascension,
             declination
         wavelength : array
             observed wavelength
@@ -60,14 +60,14 @@ class Completeness(ABC):
             coordinates
         """
         pass
- 
+
     @abstractmethod
     def mock_detection_run(self, ra, dec, wavelength, flux, datevobs=None, linewidths=None):
         """
         Parameters
         ----------
         ra, dec : array
-            right ascension, 
+            right ascension,
             declination
         wavelength : array
             observed wavelength
@@ -82,15 +82,15 @@ class Completeness(ABC):
         std : array
             An array of the
             standard deviations at the input
-            coordinates 
+            coordinates
         det : array
             array of booleans
-            indicating detected : True/False        
+            indicating detected : True/False
         compl : array
             array of float that gives the
             true completeness of the source
         """
-        pass 
+        pass
 
     def add_noise_to_emission_lines(self, ra, dec, wavelength, fluxes):
         """
@@ -101,7 +101,7 @@ class Completeness(ABC):
         Parameters
         ----------
         ra, dec : array
-            right ascension, 
+            right ascension,
             declination
         wavelength : array
             observed wavelength
@@ -118,13 +118,13 @@ class Completeness(ABC):
             An array of the
             standard deviations at the input
             coordinates
- 
+
         """
         std = self.return_noise(ra, dec, wavelength)
         fluxes_out = fluxes + std*nr.normal(size=len(fluxes))
-        fluxes_out[std < 0] = -99.0       
- 
-        return fluxes_out, std 
+        fluxes_out[std < 0] = -99.0
+
+        return fluxes_out, std
 
 
 class OnTheFlyCompleteness():
@@ -134,14 +134,14 @@ class OnTheFlyCompleteness():
         self.nsigmas = nsigmas
         self.flim_model = flim_model
 
-    def mock_detection_run(self, ra, dec, wavelength, flux, 
+    def mock_detection_run(self, ra, dec, wavelength, flux,
                            datevobs=None, linewidths=None,
                            hard_cut=1e-17):
         """
         Parameters
         ----------
         ra, dec : array
-            right ascension, 
+            right ascension,
             declination
         wavelength : array
             observed wavelength
@@ -156,10 +156,10 @@ class OnTheFlyCompleteness():
         std : array
             An array of the
             standard deviations at the input
-            coordinates 
+            coordinates
         det : array
             array of booleans
-            indicating detected : True/False        
+            indicating detected : True/False
         compl : array
             array of float that gives the
             true completeness of the source
@@ -171,15 +171,15 @@ class OnTheFlyCompleteness():
         det = {}
         compl = {}
         for nsigma in self.nsigmas:
-            print(nsigma) 
+            print(nsigma)
             det[nsigma] = array([False]*len(ra))
             compl[nsigma] = -999.*ones(len(ra))
- 
+
         amp = array(["00000000000_0_multi_000_000_000_LU_000"]*len(ra))
 
         if type(datevobs) == type(None):
             raise Exception("Need datevobs for this model!")
-       
+
         # Apply a hard cut to avoid looking up sources
         # Which will never be detected (but keep them
         # in for IM stuff
@@ -188,26 +188,26 @@ class OnTheFlyCompleteness():
 
             for nsigma in self.nsigmas:
                 compl[nsigma][flux < hard_cut] = 0.0
- 
+
         unique_datevobs = unique(datevobs)
         for dvo in unique_datevobs:
             sel = (dvo == datevobs) & (not_cut)
-            ssens = ShotSensitivity(dvo, flim_model=self.flim_model) 
+            ssens = ShotSensitivity(dvo, flim_model=self.flim_model)
 
-            std[sel], norm[sel], amp[sel] = ssens.get_f50(ra[sel], dec[sel], wavelength[sel], 1.0, 
+            std[sel], norm[sel], amp[sel] = ssens.get_f50(ra[sel], dec[sel], wavelength[sel], 1.0,
                                                           return_amp=True, direct_sigmas=True)
 
             for nsigma in self.nsigmas:
                 if isinstance(linewidths, type(None)):
                     f50s = ssens.f50_from_noise(std[sel], wavelength[sel], nsigma)
                 else:
-                    f50s = ssens.f50_from_noise(std[sel], wavelength[sel], nsigma, 
-                                                linewidth=linewidths[sel]) 
-                compl[nsigma][sel] = ssens.return_completeness(flux[sel], ra[sel], dec[sel], 
+                    f50s = ssens.f50_from_noise(std[sel], wavelength[sel], nsigma,
+                                                linewidth=linewidths[sel])
+                compl[nsigma][sel] = ssens.return_completeness(flux[sel], ra[sel], dec[sel],
                                                               wavelength[sel],
                                                               nsigma, f50s=f50s)
                 det[nsigma][sel] =\
-                    compl[nsigma][sel] > nr.uniform(0.0000001, 0.9999999, 
+                    compl[nsigma][sel] > nr.uniform(0.0000001, 0.9999999,
                                                    size=len(ra[sel]))
 
         line = flux + std*nr.normal(size=len(ra))
@@ -221,14 +221,14 @@ class SensitivityCubeCompleteness(Completeness):
     Implements the completeness class for sensitivity
     cubes.
 
-    Parameters 
+    Parameters
     ----------
-    scube : SensitivityCube 
+    scube : SensitivityCube
         a sensitivity cube object to
         use
     nsigma : float
-        the number of sigmas corresponding to 
-        a detection (used to add realistic 
+        the number of sigmas corresponding to
+        a detection (used to add realistic
         noise)
     recalib_fn : str (optional)
         file containing polynomial terms
@@ -245,15 +245,15 @@ class SensitivityCubeCompleteness(Completeness):
         if self.recalib_fn or (abs(1.0 - recalib_constant) > 1e-6):
             #print("Will apply flux reclibration to cubes!")
             #print(recalib_constant)
-            self.scube.apply_flux_recalibration(recalib_constant, 
+            self.scube.apply_flux_recalibration(recalib_constant,
                                                 flux_calib_correction_file=self.recalib_fn)
 
         self.nsigma = nsigma
 
     def return_noise(self, ra, dec, wavelengths):
         """
-        Return noise based off of the N-sigma curve. 
- 
+        Return noise based off of the N-sigma curve.
+
         Returns
         -------
         std : array
@@ -268,15 +268,15 @@ class SensitivityCubeCompleteness(Completeness):
         std[std*self.nsigma > 998.] = -99
 
         return std
-   
+
     def mock_detection_run(self, ra, dec, wavelength, fluxes, datevobs=None,
                            linewidths=None):
         """
-        Return detected sources and fluxes. 
+        Return detected sources and fluxes.
 
         XXX There no clever modelling of Malmquist bias or
-        the noise or nanything, i.e. the noise added to 
-        the sources isn't used to compute the fraction 
+        the noise or nanything, i.e. the noise added to
+        the sources isn't used to compute the fraction
         detected
 
         XXX doesn't return the IFUSLOT, unlike
@@ -291,20 +291,20 @@ class SensitivityCubeCompleteness(Completeness):
         std : array
             An array of the
             standard deviations at the input
-            coordinates 
+            coordinates
         det : array
             array of booleans
-            indicating detected : True/False        
- 
+            indicating detected : True/False
+
         """
-        flux_noisey, std = self.add_noise_to_emission_lines(ra, dec, wavelength, fluxes) 
+        flux_noisey, std = self.add_noise_to_emission_lines(ra, dec, wavelength, fluxes)
         compl = self.scube.return_completeness(fluxes, ra, dec, wavelength, self.nsigma)
 
         #compl = self.scube.return_completeness_hdr1(fluxes, ra, dec, wavelength)
 
         #print(fluxes, compl)
 
-        det = compl > nr.uniform(0.0000001, 0.9999999, size=len(ra)) 
+        det = compl > nr.uniform(0.0000001, 0.9999999, size=len(ra))
 
 
         return flux_noisey, std, {self.nsigma : det}, {self.nsigma : compl}, None, None, None
@@ -314,7 +314,7 @@ class SensitivityCubeCompleteness(Completeness):
 
 class SensitivityHDF5Completeness(Completeness):
     """
-    Implementation of the completeness class to 
+    Implementation of the completeness class to
     use HDF5 containers for flux limits
 
     Parameters
@@ -322,10 +322,10 @@ class SensitivityHDF5Completeness(Completeness):
     filename : str
         filename of the HDF5 container. We
         assume it only contains one shot
- 
+
     nsigma : float
-        the number of sigmas corresponding to 
-        a detection (used to add realistic 
+        the number of sigmas corresponding to
+        a detection (used to add realistic
         noise)
 
     recalib_fn : str
@@ -334,34 +334,34 @@ class SensitivityHDF5Completeness(Completeness):
 
     recalib_constant : float (optional)
         constant value to multiply the flux
-        limits by 
- 
+        limits by
+
     mask_filename : str (optional)
-        filename of mask to pass to sensitivity 
+        filename of mask to pass to sensitivity
         cube
 
     """
-    def __init__(self, filename, nsigma, recalib_constant=1.0, 
+    def __init__(self, filename, nsigma, recalib_constant=1.0,
                  mask_filename = None, recalib_fn=None, flim_model = None):
 
-        self.hdfcont = SensitivityCubeHDF5Container(filename, 
+        self.hdfcont = SensitivityCubeHDF5Container(filename,
                                                     mask_filename = mask_filename,
                                                     flim_model = flim_model)
         self.nsigma = nsigma
         self.recalib_fn = recalib_fn
         self.recalib_constant = recalib_constant
- 
+
 
     def compute_ifuslots(self, ra, dec):
         """
         Work out what IFU slot sources belong
         to
-    
+
         Parameters
         ----------
         ra, dec : array
             coordinates of source
-  
+
         Returns
         -------
         ifuslot : array
@@ -386,13 +386,13 @@ class SensitivityHDF5Completeness(Completeness):
     def return_noise(self, ra, dec, wavelength, ifuslots=None):
         """
         Return the noise at a coordinate
- 
+
         Parameters
         ----------
         ifuslots : array (optional)
             array of IFU slots corresponding to the
             sources, with format `ifuslot_{:03d}`
- 
+
 
         Returns
         -------
@@ -408,27 +408,27 @@ class SensitivityHDF5Completeness(Completeness):
 
         if type(ifuslots) == type(None):
             ifuslots = self.compute_ifuslots(ra, dec)
-       
+
         for ifuslot, scube in self.hdfcont.itercubes():
             sel = (ifuslots == ifuslot)
-            sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_constant=self.recalib_constant, 
+            sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_constant=self.recalib_constant,
                                                  recalib_fn=self.recalib_fn)
 
             if nany(sel):
                 std[sel] = sccube.return_noise(ra[sel], dec[sel], wavelength[sel])
-        
+
         return std
 
     def add_noise_to_emission_lines(self, ra, dec, wavelength, fluxes, ifuslots=None):
         """
-        Return detected sources and fluxes. 
+        Return detected sources and fluxes.
 
         Parameters
         ----------
         ifuslots : array (optional)
             array of IFU slots corresponding to the
-            sources, with format `ifuslot_{:03d}` 
- 
+            sources, with format `ifuslot_{:03d}`
+
         Returns
         ------
         flux_noisey : array
@@ -449,10 +449,10 @@ class SensitivityHDF5Completeness(Completeness):
 
         if type(ifuslots) == type(None):
             ifuslots = self.compute_ifuslots(ra, dec)
-       
+
         for ifuslot, scube in self.hdfcont.itercubes():
             sel = (ifuslots == ifuslot)
-            sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_fn=self.recalib_fn, 
+            sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_fn=self.recalib_fn,
                                                  recalib_constant=self.recalib_constant)
 
             if nany(sel):
@@ -461,15 +461,15 @@ class SensitivityHDF5Completeness(Completeness):
         return flux_noisey, std
 
 
- 
-    def mock_detection_run(self, ra, dec, wavelength, fluxes, ifuslots=None, 
+
+    def mock_detection_run(self, ra, dec, wavelength, fluxes, ifuslots=None,
                            datevobs=None, linewidths=None):
         """
-        Return detected sources and fluxes. 
+        Return detected sources and fluxes.
 
         XXX There no clever modelling of Malmquist bias or
-        the noise or nanything, i.e. the noise added to 
-        the sources isn't used to compute the fraction 
+        the noise or nanything, i.e. the noise added to
+        the sources isn't used to compute the fraction
         detected
 
         Parameters
@@ -477,7 +477,7 @@ class SensitivityHDF5Completeness(Completeness):
         ifuslots : array (optional)
             array of IFU slots corresponding to the
             sources, with format `ifuslot_{:03d}`
- 
+
 
         Returns
         ------
@@ -490,8 +490,8 @@ class SensitivityHDF5Completeness(Completeness):
             coordinates
          det : array
             array of booleans
-            indicating detected : True/False        
- 
+            indicating detected : True/False
+
         """
 
         std = array(-99.0*ones(len(ra)))
@@ -510,20 +510,20 @@ class SensitivityHDF5Completeness(Completeness):
 
         if type(ifuslots) == type(None):
             ifuslots = self.compute_ifuslots(ra, dec)
- 
+
         for ifuslot, scube in self.hdfcont.itercubes():
             # Even count empty IFUs
             ifuslots_all.append(ifuslot)
             sel = (ifuslots == ifuslot)
 
-            sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_fn=self.recalib_fn, 
+            sccube = SensitivityCubeCompleteness(scube, self.nsigma, recalib_fn=self.recalib_fn,
                                                  recalib_constant=self.recalib_constant)
 
             if nany(sel):
                 flux_noisey[sel], std[sel], tdet_dict, tcompl_dict, j, j, j = \
-                    sccube.mock_detection_run(ra[sel], 
-                                              dec[sel], 
-                                              wavelength[sel], 
+                    sccube.mock_detection_run(ra[sel],
+                                              dec[sel],
+                                              wavelength[sel],
                                               fluxes[sel])
 
                 det_dict[self.nsigma][sel] = tdet_dict[self.nsigma]
@@ -538,7 +538,7 @@ class SNRCUTCompleteness(Completeness):
     Implements the Completeness class
     for the case of having a curve of
     the n-sigma limiting magnitude that
-    is uniform across the whole field 
+    is uniform across the whole field
     and a simple 5-sigma cut
 
     Parameters
@@ -547,10 +547,10 @@ class SNRCUTCompleteness(Completeness):
        the filepath to an ascii
        file containing the wave
 
-    nsigma : float 
+    nsigma : float
        the number of Nsigmas used
        for the nsigma_curve_file
- 
+
     lambda_lae : float
         the wavelength of LyA
         to do z-> LAE conversion
@@ -558,13 +558,13 @@ class SNRCUTCompleteness(Completeness):
     def __init__(self, nsigma_curve_file, nsigma, lambda_lae):
 
         # Read the sensitivity estimates
-        table_limit = Table.read(nsigma_curve_file, 
+        table_limit = Table.read(nsigma_curve_file,
                            names=['redshift',  'vertex', 'centered1', 'centered7'],
-                           format='ascii') 
-  
-        self.flux_limits = interp1d(table_limit["redshift"], table_limit["centered1"], 
+                           format='ascii')
+
+        self.flux_limits = interp1d(table_limit["redshift"], table_limit["centered1"],
                                     bounds_error=False, fill_value=-99.0)
- 
+
         self.lambda_lae = lambda_lae
         self.nsigma = nsigma
 
@@ -577,7 +577,7 @@ class SNRCUTCompleteness(Completeness):
         Parameters
         ----------
         see base class
- 
+
         Returns
         -------
         std : array
@@ -585,7 +585,7 @@ class SNRCUTCompleteness(Completeness):
             standard deviations at the input
             coordinates
         """
- 
+
         zs = array(wavelengths)/self.lambda_lae - 1.0
         limits = self.flux_limits(zs)
         std = limits/self.nsigma
@@ -612,14 +612,14 @@ class SNRCUTCompleteness(Completeness):
             with noise added
         det : array
             array of booleans
-            indicating detected : True/False        
- 
+            indicating detected : True/False
+
         """
-        flux_noisey, std = self.add_noise_to_emission_lines(ra, dec, wavelength, fluxes) 
+        flux_noisey, std = self.add_noise_to_emission_lines(ra, dec, wavelength, fluxes)
         snr = flux_noisey/std
         det = (snr >= self.nsigma)
         # XXX not tested!
-        compl = gaussian_det_frac(snr, self.nsigma) 
+        compl = gaussian_det_frac(snr, self.nsigma)
         ifuslots = ["unknown"]*len(snr)
 
         return flux_noisey, std, {self.nsigma : det},\
@@ -663,23 +663,23 @@ def add_noise_to_emission_lines(ra, dec, fluxes, z, lambda_rest, flux_limits, sn
         the standard deviation of the added noise
 
     """
-    lambda_el_obs = lambda_rest*(1.0 + z) 
+    lambda_el_obs = lambda_rest*(1.0 + z)
     noise_levels = (1.0/snr_cut)*flux_limits(lambda_el_obs/wavelengths["LAE"] - 1.0)
     noises = noise_levels*normal(size=len(z))
 
     fluxes += noises
-    
+
     # Out of spectrograph range
-    fluxes[noise_levels < 1e-30] = -99.0   
+    fluxes[noise_levels < 1e-30] = -99.0
 
     return fluxes, noise_levels
 
 
-def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_obs, ews, ew_fnu, r_fnu, z_fnu, im_survey, 
+def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_obs, ews, ew_fnu, r_fnu, z_fnu, im_survey,
                                  completeness, addl_el_names, addl_emission_lines):
     """
     Add noise to the EW, continuum measurements and other
-    emission line detections to mimic a real observation. 
+    emission line detections to mimic a real observation.
 
     Parameters
     ----------
@@ -687,27 +687,27 @@ def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_
         table to add stuff to
     config : argparse
         Configuration object
-    ra, dec : array 
+    ra, dec : array
         ra, dec of the sources
     lambda_obs : array
         the observed wavelength
     ews : array
-        the noise free EWs 
+        the noise free EWs
     ew_fnu, r_fnu, z_fnu : array
         continuum flux densities
         in frequency units
-    im_survey : 
+    im_survey :
         a class that returns the
         noise in the imaging survey
     completeness : Completeness
         a completeness class object to
         assign noise to the emission lines
     addl_el_names : list
-        a list of the other   
+        a list of the other
         emission lines
     addl_emission_lines : dict
         a emission line name
-        indexed dictionary of the 
+        indexed dictionary of the
         fluxes of the other emission
         lines detected in the OII
         spectra
@@ -726,16 +726,16 @@ def add_noisy_ew_and_el_estimate(table, config, ra, dec, flux, flux_obs, lambda_
 
     if type(addl_el_names) != type(None):
         for el_name in addl_el_names:
-    
+
             el_wl = config.getfloat("wavelengths", el_name)
 
             # Add noise - observed redshift always for OII as for LAE
             # we want to probability the lines appear by chance in the correct location for OII
             zoii = lambda_obs/config.getfloat("wavelengths", "OII") - 1.0
-            table[el_name], table[el_name + "_ERROR"] =  completeness.add_noise_to_emission_lines(ra, dec, el_wl*(1.0 + zoii), 
+            table[el_name], table[el_name + "_ERROR"] =  completeness.add_noise_to_emission_lines(ra, dec, el_wl*(1.0 + zoii),
                                                                                                   addl_emission_lines[el_wl])
 
-    table["ew_band_flambda"] = table["ew_band_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs) 
+    table["ew_band_flambda"] = table["ew_band_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs)
     table["r_flambda"] = table["r_fnu_obs"]*const.c.to('angstrom/s').value/multiply(lambda_obs, lambda_obs)
 
     # make "observed EW" estimate
