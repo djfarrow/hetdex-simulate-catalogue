@@ -10,7 +10,9 @@ AUTHOR: Daniel Farrow (2021; 2022; MPE/USM)
 
 """
 from os.path import basename
-from numpy import multiply, array, arange, linspace, unique, pi, concatenate, loadtxt
+from numpy import (cos, multiply, array, arange, 
+                   linspace, unique, pi, concatenate, 
+                   loadtxt, deg2rad)
 from numpy.ma import asarray
 import json
 import numpy.random as nr
@@ -804,7 +806,7 @@ def generate_catalogue(args = None):
 
         err_as = config.getfloat("Simulation", "astrom_err_as")
         err_dec = nr.normal(size=len(table), scale=err_as)
-        err_ra = cos(deg2rad((table["dec"]))) * nr.normal(size=len(table), scale=err_as)
+        err_ra = nr.normal(size=len(table), scale=err_as) / cos(deg2rad((table["dec"])))
 
         table["ra_obs"] = table["ra"] + err_ra / 3600.
         table["dec_obs"] = table["dec"] + err_dec / 3600.

@@ -18,7 +18,7 @@ extra_requires=['tox']
 setup(
     # package description and version
     name="simcat",
-    version="0.0,0",
+    version="0.1.0",
     author="Daniel Farrow",
     author_email="dfarrow@mpe.mpg.de",
     description="Tools to produce simulated LAE/OII catalogues for HETDEX",
