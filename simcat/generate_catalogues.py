@@ -464,6 +464,11 @@ def return_shotlist(config):
     with open(config.get("General", "shot_list"), 'r') as fp:
         for line in fp:
             shotlist.append(line.strip())
+
+    vtest = ["v" in x for x in shotlist]
+
+    if not any(vtest):
+        raise Exception("Are you sure the shot_list file contains datevobs? Cannot find 'v'")
     return shotlist
 
 
@@ -582,15 +587,6 @@ def generate_catalogue(args = None):
                                                        table["ID"], table["z"],
                                                        table["z_realspace_true"])
 
-        # Need to do this after repeating in overlaps
-        if config.has_option("Simulation", "wave_err_AA"):
-            print("Adding wavelength errors!")
-            err_AA = config.getfloat("Simulation", "wave_err_AA")
-            wave_err = nr.normal(size=len(table), scale=err_AA)
-
-            ll = (table["z_realspace_true"] + 1.0) * lambda_ + wave_err
-            table["z_obs"] = ll / lambda_ - 1.0
-
         if len(table) == 0:
             print("This shot has no sources closer to it than other shots")
             print("EMPTY: {:s}".format(basename(opts.outname)))
@@ -656,6 +652,16 @@ def generate_catalogue(args = None):
     if (opts.input_mode == "on-the-fly") or ("lognorm" in opts.input_mode):
         print("Repeating sources in overlaps")
         table = repeat_in_overlaps(table, other_shots)
+
+        # Need to do this after repeating in overlaps
+        if config.has_option("Simulation", "wave_err_AA"):
+            print("Adding wavelength errors!")
+            err_AA = config.getfloat("Simulation", "wave_err_AA")
+            wave_err = nr.normal(size=len(table), scale=err_AA)
+
+            ll = (table["z_realspace_true"] + 1.0) * lambda_ + wave_err
+            table["z_obs"] = ll / lambda_ - 1.0
+
 
         if len(table) == 0:
             raise Exception("After overlap repeats no sources left!")
