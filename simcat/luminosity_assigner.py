@@ -408,10 +408,9 @@ class LuminosityAssigner(LuminosityFunction, LuminosityAssignerABC):
             pl_slope = None
             pl_intercept = None
 
+        # XXX hacked to remove argument not support by git version of code
         return cls(Lstars, alphas, phi_stars, zs, zmin, zmax, lmin_lf, cosmo,
-                   flim, lf_h=lf_h, powerlaw_trans_lum=pl_trans_lum,
-                   powerlaw_slopes=pl_slope, powerlaw_intercepts=pl_intercept, 
-                   **kwargs)
+                   flim, lf_h=lf_h, **kwargs)
 
 
 
